@@ -237,9 +237,22 @@ viaggio: 0% a 1-2 salti, 0,4% a 3, 1,6% a 4, 5,6% a 6.
   2048 px invece di 360 px upscalati (a DPR 2 i bordi delle macchie non sono più a gradini:
   `docs/fase4/prima-dopo-dettaglio-dpr2.png`). Il value noise è morbido: niente "dettaglio nuovo", solo nitidezza.
 
-**Cancello di decisione.** Alternative valutate (stima, non prototipate):
-- *Web Worker + OffscreenCanvas:* toglie il blocco ma la sfera compare dopo lo stesso tempo di bake (60–100 ms
-  qui, [Probabile] 2–4× su tablet); resta a 360 px, e a pari nitidezza (≈1.100 px a DPR 2) il bake costerebbe
+**Perché 271 ms nell'audit e 56–113 ms qui.** Stesso codice, metodo diverso [Probabile, riprodotto]: l'audit misurava
+su contesto finto (Node `vm`, harness senza DOM, §3.1). Rifatto oggi con quel metodo (`bakeSphere` 360 px, terrestre,
+harness `tests/harness.cjs` + canvas finto): **364–397 ms**. In Chromium reale lo stesso bake costa 56–113 ms (JIT pieno,
+nessun overhead del contesto vm). La risoluzione del bake (360 px) e il DPR non c'entrano: il bake non dipende dal DPR.
+Prima apertura a freddo in Chromium (click su "Pianeta"), stesso metodo prima/dopo: **81 ms → 6 ms**.
+I 370–550 ms di `openPlanet` dell'audit non sono riproducibili con il metodo attuale: probabilmente stesso contesto
+finto + costruzione DOM a freddo [Ipotesi].
+
+**Costo GPU spostato, non sparito.** Init di PixiJS 86 ms + compilazione shader 153 ms (SwiftShader), misurati a parte.
+Avvengono una volta, nel precarico a riposo al menu, non all'apertura del pianeta; restano però un long task sul main
+thread a menu fermo. Su GPU vera la compilazione è tipicamente 10–50 ms [Ipotesi, non misurato].
+
+**Cancello di decisione.** Alternative valutate:
+- *Web Worker + OffscreenCanvas:* misurati avvio worker + andata/ritorno di un ImageBitmap 360 px: 10 ms
+  (1 ms a caldo). Blocco del main thread ~1–3 ms, ma la sfera compare dopo 10 ms + bake = **~70–125 ms** dal click
+  ([Probabile] 2–4× su tablet), contro il primo frame con la GPU; resta a 360 px, e a pari nitidezza (≈1.100 px a DPR 2) il bake costerebbe
   ~9× (~600 ms). Bundle +0, complessità media (noise/RNG/palette da estrarre in un modulo puro per il worker).
 - *Cache del bake:* 0 ms alla riapertura, la prima apertura invariata. Banale, combinabile.
 - *WebGL2 grezzo senza PixiJS:* stesso guadagno della GPU con ~10 kB invece di ~118 kB gzip.

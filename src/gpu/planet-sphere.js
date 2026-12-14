@@ -42,6 +42,7 @@ let info = null;
 function rgb(a, fallback) { return a ? new Float32Array(a) : new Float32Array(fallback || [0, 0, 0]); }
 
 export async function init() {
+  const t0 = performance.now();
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   renderer = await autoDetectRenderer({
@@ -87,7 +88,11 @@ export async function init() {
   });
   mesh = new Mesh({ geometry, shader });
   /* compila lo shader subito (prima sfera senza scatto) */
+  const t1 = performance.now();
   renderer.render({ container: mesh });
+  gl.getError();   // attende la compilazione/link del programma
+  info.initMs = Math.round(t1 - t0);
+  info.compileMs = Math.round(performance.now() - t1);
   return info;
 }
 
