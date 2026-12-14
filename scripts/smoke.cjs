@@ -1,7 +1,9 @@
 /* Smoke test end-to-end (Playwright, Chromium preinstallato).
    Serve una cartella (default: dist/) via route http intercettata — niente
    server locale — e percorre il flusso principale raccogliendo errori JS.
-   Uso: node scripts/smoke.cjs [cartella] [--shots <dir>] [--size 1024x768]  */
+   Uso: node scripts/smoke.cjs [cartella] [--shots <dir>] [--size 1024x768] [--no-webgl]
+   --no-webgl: getContext('webgl'/'webgl2') restituisce null → verifica il ripiego
+   della vista pianeta sul bake CPU (Fase 4).  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -21,6 +23,13 @@ const MIME = {
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: vw, height: vh } });
+  const noWebgl = process.argv.includes('--no-webgl');
+  if (noWebgl) await page.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind) {
+      return /webgl/i.test(kind) ? null : orig.apply(this, arguments);
+    };
+  });
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => {
@@ -92,6 +101,8 @@ const MIME = {
     if (!(t2 >= t)) throw new Error('Impulsi dopo il load ' + t2 + ' < prima ' + t);
   });
   await shot('05-dopo-load');
+  const pv = await page.evaluate(() => ({ gpu: window.ORION.gpu && window.ORION.gpu.planet ? window.ORION.gpu.planet.getInfo().renderer : (window.ORION.gpu && window.ORION.gpu.planetError) || 'non caricato' }));
+  console.log('vista pianeta · GPU:', pv.gpu);
   console.log('cartella:', dir, '· tab sx trovate:', tabs.length, '· Impulsi dopo 4 eventi:', t, '· dopo load:', t2);
   console.log(errors.length ? 'ERRORI:\n' + errors.join('\n') : 'nessun errore');
   await browser.close();

@@ -56,3 +56,25 @@ import '../js/save.js';
 import '../js/tutorial.js';
 import '../js/newgame.js';
 import '../js/main.js';
+
+/* Fase 4 (pilota PixiJS): renderer GPU della sfera planetaria, chunk separato
+   caricato a richiesta (PixiJS non entra nel bundle iniziale). js/planet-view.js
+   lo usa se pronto, altrimenti resta sul bake CPU. `?gpu=off` forza il bake CPU. */
+{
+  const O = window.ORION;
+  const gpu = O.gpu || (O.gpu = {});
+  let planetP = null;
+  const off = /[?&]gpu=off\b/.test(location.search);
+  gpu.loadPlanet = function () {
+    if (off) return Promise.resolve(null);
+    if (!planetP) {
+      planetP = import('./gpu/planet-sphere.js')
+        .then(m => m.init().then(() => { gpu.planet = m; return m; }))
+        .catch(e => { gpu.planetError = String((e && e.message) || e); console.warn('[orion] GPU pianeta non disponibile, uso il bake CPU:', gpu.planetError); return null; });
+    }
+    return planetP;
+  };
+  /* precarico a riposo, così la prima apertura di un pianeta è già su GPU */
+  const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1500));
+  window.addEventListener('load', () => idle(() => gpu.loadPlanet(), { timeout: 4000 }));
+}
