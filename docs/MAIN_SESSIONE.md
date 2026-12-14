@@ -33,9 +33,10 @@ niente complimenti, le verità scomode per prime.
 
 ## Passi rimasti (ordine consigliato, decide l'utente)
 
-- **A. Fase 4 · PixiJS, pilota planet-view:** shader GPU al posto del precalcolo
-  (~271 ms). Misurare prima e dopo; se non conviene, fermarsi e dirlo.
-- **B. Layout tablet:** barre laterali richiudibili.
+- **A. Fase 4 · PixiJS, pilota planet-view:** 🔶 fatto su `claude/fase4-pixi-planet` (PR aperta, da
+  rivedere): `openPlanet` 74–102 ms → 5–8 ms, golden invariato, ripiego CPU verificato. Misure e cancello di
+  decisione in `docs/AUDIT_2026.md` §7d.
+- **B. Layout tablet:** barre laterali richiudibili. **Rimandato per scelta dell'utente.**
 - **C. Fase 4 · mappa galassia in PixiJS** (etichette delle regioni sovrapposte,
   colori troppo saturi), poi system-view.
 - **D. Arretrati Fase 2:** scomporre `main.js` e `time.js` (debito principale, blocca la

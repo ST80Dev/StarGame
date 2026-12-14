@@ -88,7 +88,7 @@
 |---|---|---|
 | Galassia | 1.5–2.0 ms | 14 gradienti radiali + 32 lineari, 346 fillRect, `shadowBlur` per nodo, testo stroke+fill per etichetta |
 | Sistema | 1.1 ms | pianeti vettoriali ridipinti ogni frame, RNG ricreato ogni frame |
-| Pianeta | 0.5 ms dopo bake | **bake sfera 271 ms**, `openPlanet` 370–550 ms sul main thread |
+| Pianeta | 0.5 ms dopo bake | **bake sfera 271 ms**, `openPlanet` 370–550 ms sul main thread (misura audit). Rimisurato 2026-12-14 su Xeon 2,3 GHz: bake 56–113 ms, `openPlanet` 74–102 ms. **Dopo Fase 4 (GPU): `openPlanet` 5–8 ms**, vedi §7d |
 
 - Costi GPU/raster nascosti: `shadowBlur`, gradienti grandi in `lighter` a DPR 2 [P]; **33 `backdrop-filter`** sopra un canvas che si ridisegna → probabile collo su tablet [I].
 - La mappa si ridisegna a **ogni Impulso** via `persistGame` anche se nulla di visibile è cambiato [C].
@@ -100,7 +100,7 @@
 | galaxy-map | proiezione/camera/input/picking ~1.100 righe | `_draw*` ~1.650 righe | bloom, nebulose a rumore, rotte animate, BitmapText |
 | system-view | ~500 righe | ~1.000 righe | pianeti/corone in shader |
 
-→ **Pilota consigliato: planet-view** (isolato, rischio minimo, salto visivo più evidente), poi galaxy-map. (Correzione rispetto alla proposta iniziale "pilota = galassia".)
+→ Stato: pilota **planet-view fatto** (2026-12-14, §7d). **Pilota consigliato: planet-view** (isolato, rischio minimo, salto visivo più evidente), poi galaxy-map. (Correzione rispetto alla proposta iniziale "pilota = galassia".)
 
 ### 3.3 UI DOM [C]
 - Pattern: stringa HTML → `innerHTML` → riaggancio listener (356 `addEventListener`, 168 `querySelectorAll().forEach` in main.js).
@@ -211,6 +211,54 @@ viaggio: 0% a 1-2 salti, 0,4% a 3, 1,6% a 4, 5,6% a 6.
   tutte le stime (`routeImpulsi` → wizard, viveri, rischio). Il Navigatore ora riduce anche il rischio.
 - **C → M20** ritaratura: tetto 55% raggiunto a 3-4 salti (oltre la distanza non conta), esperienza equipaggio
   quasi ininfluente (max −20%).
+
+## 7d. Fase 4 — pilota PixiJS sulla vista pianeta (2026-12-14)
+
+**Ambiente di misura:** Chromium headless (Playwright), Intel Xeon 2,3 GHz 4 core, WebGL2 su **SwiftShader**
+(GPU emulata sulla CPU, *non* una GPU vera). Script: `scripts/bench-planet.cjs` (`--dpr`, `--size`).
+
+| Misura (1920×1080) | Prima (`main`, bake CPU) | Dopo (shader GPU) |
+|---|---|---|
+| bake CPU sfera 360 px, per tipo | 45–113 ms (luna 96 px: 6–13 ms) | non eseguito (resta solo come ripiego) |
+| `openPlanet` sincrono, DPR 1 / DPR 2 | 102 / 74 ms (mediana; ~95% è il bake) | **5 / 8 ms** |
+| `render()` del primo frame | 3 ms (blit) | 19 ms in SwiftShader (16 ms shader a 768 px) · [Ipotesi] ~1 ms su GPU vera |
+| frame a regime (pan/zoom, cache) | 0,3 ms | 0,4–0,6 ms |
+| shader per lato (SwiftShader) | — | 360 px 5–10 ms · 1024 px 30–95 ms · 2048 px 170–310 ms |
+
+- Il "primo frame" misurato con 2 rAF dopo l'apertura sembrava peggiorato (186–219 vs 121–147 ms): **artefatto**.
+  In headless due rAF a pagina ferma costano già 356–484 ms (composizione software). Il lavoro reale sul main
+  thread per apertura passa da ~80–105 ms a ~25 ms in SwiftShader [Certo per headless].
+- **Bundle:** iniziale 1.302,6 → 1.306,3 kB (gzip 401,3 → 403,2). PixiJS è in chunk separati caricati con
+  `import()` e precaricati a riposo dopo il boot: ~402 kB min / **~118 kB gzip** scaricati sul percorso WebGL
+  (WebGPU/Canvas renderer generati ma mai caricati).
+- **Resa:** stesso shader per tipo/palette/soglie (porting 1:1). Hash del noise intero a 32 bit esatto: le macchie
+  non sono identiche pixel per pixel al bake (in JS la moltiplicazione perde precisione) ma sono deterministiche
+  dal seed e quasi indistinguibili (`docs/fase4/confronto-cpu-gpu.png`). Guadagno: risoluzione nativa fino a
+  2048 px invece di 360 px upscalati (a DPR 2 i bordi delle macchie non sono più a gradini:
+  `docs/fase4/prima-dopo-dettaglio-dpr2.png`). Il value noise è morbido: niente "dettaglio nuovo", solo nitidezza.
+
+**Cancello di decisione.** Alternative valutate (stima, non prototipate):
+- *Web Worker + OffscreenCanvas:* toglie il blocco ma la sfera compare dopo lo stesso tempo di bake (60–100 ms
+  qui, [Probabile] 2–4× su tablet); resta a 360 px, e a pari nitidezza (≈1.100 px a DPR 2) il bake costerebbe
+  ~9× (~600 ms). Bundle +0, complessità media (noise/RNG/palette da estrarre in un modulo puro per il worker).
+- *Cache del bake:* 0 ms alla riapertura, la prima apertura invariata. Banale, combinabile.
+- *WebGL2 grezzo senza PixiJS:* stesso guadagno della GPU con ~10 kB invece di ~118 kB gzip.
+Decisione: **GPU sì**. PixiJS è usato qui solo come "esecutore di shader": per il solo pilota il WebGL grezzo
+sarebbe più leggero [Certo]; il costo si giustifica perché il passo C (galassia) userà PixiJS per sprite, testo
+e batching, e perché il chunk è caricato a richiesta (bundle iniziale invariato).
+
+**Architettura.** `src/gpu/planet-sphere.{js,frag.glsl}`: un solo renderer WebGL2 per la sessione su un canvas fuori
+dal DOM (niente contesto ricreato a ogni apertura); ogni sfera è disegnata lì e copiata subito nella cache 2D della
+vista, che compone il resto come prima (polvere, alone, anelli, lune, overlay SVG invariati). `js/planet-view.js`:
+`sphereParams` unico per CPU e GPU, backend `webgl` / `pending` (disco segnaposto finché il chunk carica) / `cpu`.
+`destroy()` libera le cache 2D; il renderer condiviso non ha risorse per vista. Contesto perso → ripiego CPU.
+Renderer software (SwiftShader/llvmpipe) → lato massimo 768 px. Niente animazione: render sempre on-demand.
+Ripiego verificato con `node scripts/smoke.cjs dist --no-webgl` (bake CPU, nessun errore) e `?gpu=off`.
+
+**Rischi / non fatto.** Nessuna misura su GPU vera né su tablet (solo headless). Cuciture e "girandole" vicino ai
+poli **già presenti nel bake CPU** (singolarità della mappatura lat/lon), ora più nitide: correggerle (noise 3D
+sulla normale) cambia l'aspetto di tutti i pianeti → decisione dell'utente. PixiJS importato dall'indice
+`pixi.js` (side effect): ridurre i ~118 kB con import profondi è possibile ma fragile tra versioni.
 
 ## 8. Decisioni utente (2026-11-20)
 
