@@ -3,6 +3,7 @@
 > **Fonte di verità design:** `ORION_EMPIRES_GDD.md`
 > **Standard grafici UI:** `UI_GUIDE.md` (consultazione obbligatoria prima di toccare CSS/HTML/widget)
 > **Storico decisioni + stato moduli M01→M17 in dettaglio:** `docs/CLAUDE_FULL_ARCHIVE.md` (consulta solo se serve dettaglio storico — non caricarlo di default)
+> **Coordinamento Revisione 2026 (sessione MAIN):** `docs/MAIN_SESSIONE.md` — istruzioni della sessione coordinatrice e passi rimasti
 
 ---
 
