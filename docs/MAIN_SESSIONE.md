@@ -64,6 +64,13 @@ niente complimenti, le verità scomode per prime.
   certezza, nessun identificativo di modello nei commit).
 - Lascia permessi e modello ereditati. Niente modalità "plan" (la figlia si
   bloccherebbe senza nessuno ad approvare).
+- Riporta nel prompt le regole sul consumo di token (l'attesa di Playwright non costa;
+  costa ciò che entra nel contesto):
+  - output di bench e smoke ridotti a una riga JSON per configurazione;
+  - screenshot salvati su disco o in `docs/` ma **non aperti** dalla figlia, salvo un
+    solo controllo visivo finale se serve davvero;
+  - niente letture intere di file grandi quando basta un `grep`/`sed` mirato;
+  - indagini mirate (1–2 esecuzioni) invece di serie ripetute.
 
 ## Come la segui
 
