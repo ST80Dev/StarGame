@@ -71,11 +71,16 @@ export async function init() {
     uGasBase: { value: new Float32Array(3), type: 'vec3<f32>' },
     uGasAlt: { value: new Float32Array(3), type: 'vec3<f32>' },
     uGasSpot: { value: new Float32Array(3), type: 'vec3<f32>' },
-    uTilt: { value: 0, type: 'f32' },
+    uTiltCS: { value: new Float32Array([1, 0]), type: 'vec2<f32>' },
     uLight: { value: new Float32Array([0, 0, 1]), type: 'vec3<f32>' },
     uFlags: { value: new Float32Array(4), type: 'vec4<f32>' },
+    uNA0: { value: new Float32Array(4), type: 'vec4<f32>' },
+    uNA1: { value: new Float32Array(4), type: 'vec4<f32>' },
+    uNB0: { value: new Float32Array(4), type: 'vec4<f32>' },
+    uNB1: { value: new Float32Array(4), type: 'vec4<f32>' },
     uCraterN: { value: 0, type: 'i32' },
     uCraters: { value: new Float32Array(64), type: 'vec4<f32>', size: 16 },
+    uCraterR: { value: new Float32Array(16), type: 'vec4<f32>', size: 4 },
     uRadiusPx: { value: 100, type: 'f32' }
   });
   const shader = new Shader({
@@ -107,16 +112,20 @@ export function renderSphere(p, side) {
   u.uType = TYPE_ID[p.type] != null ? TYPE_ID[p.type] : 0;
   u.uSea = rgb(p.sea); u.uLand = rgb(p.land); u.uAccent = rgb(p.accent || p.land);
   u.uGasBase = rgb(p.gasBase); u.uGasAlt = rgb(p.gasAlt); u.uGasSpot = rgb(p.gasSpot);
-  u.uTilt = p.tilt || 0;
+  u.uTiltCS = new Float32Array([Math.cos(p.tilt || 0), Math.sin(p.tilt || 0)]);
   u.uLight = new Float32Array(p.lightDir);
   u.uFlags = new Float32Array([p.iceCaps ? 1 : 0, p.craters.length ? 1 : 0, p.clouds ? 1 : 0, p.nightLights ? 1 : 0]);
-  const cr = new Float32Array(64);
+  const A = p.noiseA, B = p.noiseB;
+  u.uNA0 = new Float32Array([A[0], A[1], A[2], A[3]]); u.uNA1 = new Float32Array([A[4], A[5], A[6], A[7]]);
+  u.uNB0 = new Float32Array([B[0], B[1], B[2], B[3]]); u.uNB1 = new Float32Array([B[4], B[5], B[6], B[7]]);
+  const cr = new Float32Array(64), cc = new Float32Array(16);
   const n = Math.min(16, p.craters.length);
   for (let i = 0; i < n; i++) {
     const c = p.craters[i];
-    cr[i * 4] = c.lat; cr[i * 4 + 1] = c.lon; cr[i * 4 + 2] = c.r; cr[i * 4 + 3] = c.rim;
+    cr[i * 4] = c.x; cr[i * 4 + 1] = c.y; cr[i * 4 + 2] = c.z; cr[i * 4 + 3] = c.cosOuter;
+    cc[i] = c.r;
   }
-  u.uCraters = cr;
+  u.uCraters = cr; u.uCraterR = cc;
   u.uCraterN = n;
   u.uRadiusPx = side * 0.46;
   uniforms.update();
