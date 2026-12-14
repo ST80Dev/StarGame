@@ -80,7 +80,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
         out.shader = {};
         if (m.overrideMaxSide) m.overrideMaxSide(2048);   // misura al lato chiesto, non al tetto software
         const c2 = document.createElement('canvas'); const x2 = c2.getContext('2d');
-        for (const t of ['terrestre', 'gassoso', 'luna']) {
+        for (const t of ['terrestre', 'gassoso', 'luna', 'cintura']) {   // cintura: nessun rumore = costo fisso (disegno + copia)
           const p = O.planetTex.sphereParams({ seed: 'bench:' + t + ':planet' }, { type: t, seed: 'bench:' + t, name: t, tilt: 0.3, variant: 1 }, [0.6, -0.4, 0.69], { nightLights: true });
           for (const side of [360, 1024, 2048]) {
             const ts = [];
