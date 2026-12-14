@@ -212,6 +212,48 @@
      `lightDir`: vettore 3D (lx,ly,lz) normalizzato — direzione della luce
      (verso la stella). lz positivo = verso l'osservatore.
      ------------------------------------------------------------------ */
+  /* Parametri della sfera (seed numerico, palette, crateri, flag), condivisi
+     dal bake CPU e dallo shader GPU (src/gpu/planet-sphere.js): un'unica
+     fonte deterministica dal seed del corpo. */
+  function sphereParams(planet, body, lightDir, opts) {
+    opts = opts || {};
+    const def = BODY_TYPES[body.type] || BODY_TYPES.terrestre;
+    const palette = def.palette || {};
+    const seedNum = (function () {
+      // hash del seed string in un intero
+      let h = 2166136261;
+      const s = planet.seed || body.seed || body.name;
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
+      return h | 0;
+    })();
+    // crateri: lista deterministica (per le lune)
+    const craters = [];
+    if (palette.craters) {
+      const cRng = makeRng((planet.seed || body.seed) + ':craters');
+      const cN = cRng.int(8, 16);
+      for (let i = 0; i < cN; i++) {
+        // posizione in coordinate sferiche
+        const cLat = cRng.range(-1.3, 1.3), cLon = cRng.range(-Math.PI, Math.PI);
+        const cR = cRng.range(0.05, 0.14);   // raggio relativo alla sfera
+        craters.push({ lat: cLat, lon: cLon, r: cR, rim: cRng.range(0.85, 1.05) });
+      }
+    }
+    const gas = body.type === 'gassoso' ? GAS_VARIANTS[body.variant || 0] : null;
+    return {
+      type: body.type, seedNum: seedNum, palette: palette,
+      tilt: (body.tilt || 0) % Math.PI,
+      sea: palette.sea ? hexRgb(palette.sea) : null,
+      land: palette.land ? hexRgb(palette.land) : null,
+      accent: hexRgb(palette.accent || palette.land || '#000000'),
+      gasBase: gas ? hexRgb(gas.base) : null, gasAlt: gas ? hexRgb(gas.alt) : null, gasSpot: gas ? hexRgb(gas.spot) : null,
+      lightDir: lightDir.slice(),
+      iceCaps: !!palette.iceCaps,
+      craters: craters,
+      clouds: (body.type === 'terrestre' || body.type === 'oceanico' || body.type === 'forestale') && !opts.noClouds,
+      nightLights: !!opts.nightLights
+    };
+  }
+
   function bakeSphere(planet, body, size, lightDir, opts) {
     opts = opts || {};
     const off = document.createElement('canvas');
@@ -222,36 +264,18 @@
 
     const cx = size / 2, cy = size / 2;
     const r = size * 0.46;
-    const def = BODY_TYPES[body.type] || BODY_TYPES.terrestre;
-    const palette = def.palette || {};
-    const seedNum = (function () {
-      // hash del seed string in un intero
-      let h = 2166136261;
-      const s = planet.seed || body.seed || body.name;
-      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
-      return h | 0;
-    })();
+    const P = sphereParams(planet, body, lightDir, opts);
+    const palette = P.palette;
+    const seedNum = P.seedNum;
 
     const lx = lightDir[0], ly = lightDir[1], lz = lightDir[2];
 
     // pre-calcoli per calotte polari, nuvole, luci notturne
-    const hasIceCaps = !!palette.iceCaps;
-    const hasCraters = !!palette.craters;
-    const hasClouds = (body.type === 'terrestre' || body.type === 'oceanico' || body.type === 'forestale') && !opts.noClouds;
-    const showNightLights = !!opts.nightLights;
-
-    // crateri: lista deterministica (per le lune)
-    let craters = [];
-    if (hasCraters) {
-      const cRng = makeRng((planet.seed || body.seed) + ':craters');
-      const cN = cRng.int(8, 16);
-      for (let i = 0; i < cN; i++) {
-        // posizione in coordinate sferiche
-        const cLat = cRng.range(-1.3, 1.3), cLon = cRng.range(-Math.PI, Math.PI);
-        const cR = cRng.range(0.05, 0.14);   // raggio relativo alla sfera
-        craters.push({ lat: cLat, lon: cLon, r: cR, rim: cRng.range(0.85, 1.05) });
-      }
-    }
+    const hasIceCaps = P.iceCaps;
+    const hasCraters = P.craters.length > 0;
+    const hasClouds = P.clouds;
+    const showNightLights = P.nightLights;
+    const craters = P.craters;
 
     // bake pixel-per-pixel
     for (let py = 0; py < size; py++) {
@@ -380,8 +404,11 @@
       this.offX = 0; this.offY = 0;
       this.fitR = 1;
 
-      this.tex = null;       // offscreen canvas del pianeta
-      this.moonTex = [];     // [{key, canvas, radius, orbit, angle}]
+      this.tex = null;       // sfera del pianeta: { params, cpu, cache, side }
+      this.moonTex = [];     // [{key, name, sphere, radius, orbit, angle}]
+      /* Fase 4: 'webgl' (shader, src/gpu/planet-sphere.js) · 'pending'
+         (chunk GPU in caricamento) · 'cpu' (bake su canvas 2D, ripiego). */
+      this.backend = 'cpu';
       this.lightDir = [0.7, -0.4, 0.59];
       this.dust = [];
 
@@ -440,6 +467,19 @@
       if (this.canvas) this.canvas.replaceWith(this.canvas.cloneNode(false));
       this.canvas = null;
       this.ctx = null;
+      this._releaseSpheres();
+    }
+
+    /* Libera le cache 2D delle sfere (il renderer GPU è condiviso per la
+       sessione e non ha risorse per-vista: vedi src/gpu/planet-sphere.js). */
+    _releaseSpheres() {
+      const free = function (sph) {
+        if (!sph) return;
+        if (sph.cache) { sph.cache.width = sph.cache.height = 0; sph.cache = null; }
+        if (sph.cpu) { sph.cpu.width = sph.cpu.height = 0; sph.cpu = null; }
+      };
+      free(this.tex);
+      for (let i = 0; i < this.moonTex.length; i++) free(this.moonTex[i].sphere);
       this.tex = null;
       this.moonTex = [];
     }
@@ -494,28 +534,76 @@
     }
 
     _bake() {
-      const SZ = 360;   // risoluzione del bake (offscreen)
+      this._releaseSpheres();
+      this._chooseBackend();
       const nightLights = !!(this.colony && this.colony.colonized);
-      this.tex = bakeSphere(this.planet, this.body, SZ, this.lightDir,
-        { nightLights: nightLights });
+      this.tex = this._makeSphere(this.planet, this.body, 360, { nightLights: nightLights });
 
       // lune (in piccolo) — solo se il corpo principale le ha
-      this.moonTex = [];
       if (this.body.moons && this.body.moons.length) {
         for (let i = 0; i < this.body.moons.length; i++) {
           const m = this.body.moons[i];
           const fakePlanet = { seed: m.seed + ':planet', advanced: [] };
           // luna eredita una palette generica (palette del tipo "luna")
-          const sz = 96;
-          const cv = bakeSphere(fakePlanet, m, sz, this.lightDir, { noClouds: true });
           this.moonTex.push({
-            key: m.key, name: m.name, canvas: cv,
+            key: m.key, name: m.name,
+            sphere: this._makeSphere(fakePlanet, m, 96, { noClouds: true }),
             radius: 0.10 + i * 0.018,             // raggio visivo relativo al pianeta
             orbit: 0.78 + i * 0.18,               // orbita relativa al raggio pianeta
             angle: m.angle
           });
         }
       }
+    }
+
+    _makeSphere(planet, body, cpuSize, opts) {
+      return {
+        planet: planet, body: body, cpuSize: cpuSize, opts: opts,
+        params: sphereParams(planet, body, this.lightDir, opts),
+        cpu: null, cache: null, side: 0
+      };
+    }
+
+    _chooseBackend() {
+      const gpu = root.ORION.gpu;
+      if (gpu && gpu.planet && gpu.planet.available()) { this.backend = 'webgl'; return; }
+      if (gpu && gpu.loadPlanet && !gpu.planetError && !(gpu.planet && !gpu.planet.available())) {
+        this.backend = 'pending';
+        const self = this;
+        gpu.loadPlanet().then(function (m) {
+          if (!self.canvas || self.backend !== 'pending') return;
+          self.backend = (m && m.available()) ? 'webgl' : 'cpu';
+          self.requestRender();
+        });
+        return;
+      }
+      this.backend = 'cpu';
+    }
+
+    /* Immagine della sfera pronta per drawImage, al lato `sidePx` (device px).
+       GPU: ridisegna solo se la dimensione cambia molto (zoom), poi copia nella
+       cache 2D. CPU: bake una volta a risoluzione fissa (comportamento storico). */
+    _sphereImage(sph, sidePx) {
+      if (!sph) return null;
+      if (this.backend === 'pending') return null;
+      if (this.backend === 'webgl') {
+        const gpu = root.ORION.gpu && root.ORION.gpu.planet;
+        const want = Math.min(gpu ? gpu.maxSide() : 2048, Math.max(16, Math.ceil(sidePx)));
+        if (sph.cache && want <= sph.side * 1.15 && want >= sph.side * 0.6) return sph.cache;
+        const src = gpu ? gpu.renderSphere(sph.params, want) : null;
+        if (src) {
+          if (!sph.cache) sph.cache = document.createElement('canvas');
+          sph.cache.width = want; sph.cache.height = want;
+          const cctx = sph.cache.getContext('2d');
+          cctx.clearRect(0, 0, want, want);
+          cctx.drawImage(src, 0, 0, want, want);
+          sph.side = want;
+          return sph.cache;
+        }
+        this.backend = 'cpu';   // contesto perso o renderer assente → ripiego
+      }
+      if (!sph.cpu) sph.cpu = bakeSphere(sph.planet, sph.body, sph.cpuSize, this.lightDir, sph.opts);
+      return sph.cpu;
     }
 
     _buildDust() {
@@ -723,10 +811,12 @@
         ctx.beginPath(); ctx.arc(px, py, R * 1.18, 0, Math.PI * 2); ctx.fill();
       }
 
-      // pianeta (blit del bake)
+      // pianeta (blit della sfera: cache GPU o bake CPU)
       if (this.tex) {
         const sz = R * 2 / 0.92;   // il bake usa r=size*0.46 → riscala perché 2R = diametro
-        ctx.drawImage(this.tex, px - sz / 2, py - sz / 2, sz, sz);
+        const img = this._sphereImage(this.tex, sz * this.dpr);
+        if (img) ctx.drawImage(img, px - sz / 2, py - sz / 2, sz, sz);
+        else this._placeholderDisc(ctx, px, py, R);
       }
 
       // anelli (gassosi grandi) — opzionali deterministici
@@ -745,7 +835,9 @@
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(px, py, R * m.orbit, 0, Math.PI * 2); ctx.stroke();
         const msz = mR * 2 / 0.92;
-        ctx.drawImage(m.canvas, mx - msz / 2, my - msz / 2, msz, msz);
+        const mimg = this._sphereImage(m.sphere, msz * this.dpr);
+        if (mimg) ctx.drawImage(mimg, mx - msz / 2, my - msz / 2, msz, msz);
+        else this._placeholderDisc(ctx, mx, my, mR);
         // label
         if (m.key === this.hoverMoonKey || mR > 18) {
           ctx.fillStyle = m.key === this.hoverMoonKey ? 'rgba(255,200,120,0.95)' : 'rgba(216,226,255,0.75)';
@@ -768,6 +860,13 @@
       if (root.ORION && root.ORION.planetOverlay && root.ORION.planetOverlay.sync) {
         root.ORION.planetOverlay.sync();
       }
+    }
+
+    /* Disco piatto mentre il chunk GPU finisce di caricare (raro: è
+       precaricato a riposo dopo il boot). */
+    _placeholderDisc(ctx, x, y, R) {
+      ctx.fillStyle = 'rgba(60,70,84,0.55)';
+      ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
     }
 
     _starGlow(ctx, px, py, R) {
@@ -843,5 +942,5 @@
 
   root.ORION = root.ORION || {};
   root.ORION.PlanetView = PlanetView;
-  root.ORION.planetTex = { bakeSphere: bakeSphere };   // esposta per debug
+  root.ORION.planetTex = { bakeSphere: bakeSphere, sphereParams: sphereParams };   // esposta per debug/bench
 })(typeof window !== 'undefined' ? window : this);

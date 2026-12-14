@@ -243,3 +243,21 @@ describe('forza militare IA: stima = battaglia (docs/AI_FORZA_MILITARE.md, opzio
     expect(checked).toBeGreaterThan(3);
   });
 });
+
+describe('vista pianeta (Fase 4)', () => {
+  it('i parametri della sfera (CPU e shader) sono deterministici dal seed e non toccano lo stato', () => {
+    const { O, game } = fresh('planet-gpu');
+    const before = JSON.stringify(O.save.serialize(game));
+    const light = [0.6, -0.4, 0.69];
+    const luna = { type: 'luna', seed: 'pv:luna', name: 'L', tilt: 0.4 };
+    const a = O.planetTex.sphereParams({ seed: 'pv:luna:planet' }, luna, light, {});
+    const b = load().ORION.planetTex.sphereParams({ seed: 'pv:luna:planet' }, luna, light, {});
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    expect(a.craters.length).toBeGreaterThanOrEqual(8);
+    expect(a.craters.length).toBeLessThanOrEqual(16);   // lo shader ne accetta al massimo 16
+    const gas = O.planetTex.sphereParams({ seed: 'pv:g' }, { type: 'gassoso', seed: 'pv:g', variant: 2 }, light, {});
+    expect(gas.gasBase).toEqual([0x8f, 0xae, 0x9a]);
+    expect(gas.clouds).toBe(false);
+    expect(JSON.stringify(O.save.serialize(game))).toBe(before);
+  });
+});
