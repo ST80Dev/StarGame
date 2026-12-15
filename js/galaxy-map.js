@@ -100,20 +100,15 @@
     return dw * dw + dx * dx + dy * dy + dz * dz;
   };
 
-  /* Colori per gruppo (accenti del tema, ciclici). */
+  /* Colori per gruppo (ciclici). Fase 4 · passo C (Revisione 2026, palette
+     Plancia): tinte smorzate (saturazione ~30–40%, luminosità simile) invece
+     degli accenti neon. Servono solo a distinguere le regioni fra loro: il
+     testo delle etichette è neutro (vedi _regionLabelSprite). */
   const GROUP_COLORS = [
-    '#2fe6e0', '#8a6cff', '#ff9d3c', '#d6457f',
-    '#ffb000', '#5cc8ff', '#9d7bff', '#ff6f5c'
-  ];
-  /* Varianti "label" — gli stessi accenti con luminosità alzata, così
-     restano leggibili come testo su #04060f anche le tinte più scure
-     (viola/rosa/arancio scuro). */
-  const GROUP_LABEL_COLORS = [
-    '#7df6f0', '#b9a7ff', '#ffc07a', '#ff8fb4',
-    '#ffd35e', '#a3ddff', '#c7adff', '#ffa094'
+    '#6aa6ad', '#9189c2', '#c29b6c', '#b97f91',
+    '#a9a467', '#7b9cc6', '#7fae8c', '#c3887a'
   ];
   function groupColor(id) { return GROUP_COLORS[((id % GROUP_COLORS.length) + GROUP_COLORS.length) % GROUP_COLORS.length]; }
-  function groupLabelColor(id) { return GROUP_LABEL_COLORS[((id % GROUP_LABEL_COLORS.length) + GROUP_LABEL_COLORS.length) % GROUP_LABEL_COLORS.length]; }
 
   /* Palette nebulose (allineata agli accenti del tema). */
   /* Palette Plancia (Revisione 2026, Fase 3): nebulose smorzate. */
@@ -122,6 +117,60 @@
   function hexA(hex, a) {
     const n = parseInt(hex.slice(1), 16);
     return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
+  /* Fase 4 · passo C — "contesto a hash". Esegue gli stessi _draw* della mappa
+     senza rasterizzare: le operazioni di disegno vengono solo mescolate in un
+     hash (FNV-1a, coordinate a 1/64 px); stato (save/restore, font, stili,
+     trasformazioni) e measureText passano al contesto vero, che resta così
+     nello stesso stato di un render reale. Serve a requestRefresh(): dopo un
+     Impulso la mappa si ridisegna solo se l'immagine cambierebbe davvero.
+     Costo: quello JS del render (~0,3–1,5 ms), niente rasterizzazione.
+     Ogni metodo che non è stato/misura (fill, stroke, arc, fillText,
+     drawImage…) viene solo mescolato nell'hash, mai eseguito. */
+  const HASH_FORWARD = { save: 1, restore: 1, setTransform: 1, setLineDash: 1, translate: 1, rotate: 1, scale: 1, resetTransform: 1 };
+  function makeHashCtx(real) {
+    let h = 2166136261 >>> 0;
+    let gid = 0;
+    function mix(v) {
+      if (typeof v === 'number') { h = Math.imul(h ^ (Math.round(v * 64) | 0), 16777619); return; }
+      if (v && typeof v === 'object') {
+        if (v.__gh != null) { mix(v.__gh); return; }
+        if (v.__key != null) { mix(v.__key); return; }
+        if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) mix(v[i]); return; }
+      }
+      const str = String(v);
+      for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    }
+    function grad(kind, args) {
+      mix(kind); mix(++gid);
+      for (let i = 0; i < args.length; i++) mix(args[i]);
+      return { __gh: gid, addColorStop: function (o, c) { mix(gid); mix(o); mix(c); } };
+    }
+    const fns = {};
+    const proxy = new Proxy({}, {
+      get(_, k) {
+        if (fns[k]) return fns[k];
+        if (k === 'measureText') return (fns[k] = function (t) { return real.measureText(t); });
+        if (k === 'createRadialGradient') return (fns[k] = function () { return grad('R', arguments); });
+        if (k === 'createLinearGradient') return (fns[k] = function () { return grad('L', arguments); });
+        if (HASH_FORWARD[k]) {
+          return (fns[k] = function () { mix(k); for (let i = 0; i < arguments.length; i++) mix(arguments[i]); return real[k].apply(real, arguments); });
+        }
+        const v = real[k];
+        if (typeof v === 'function') {
+          /* disegno (o metodo sconosciuto): solo hash, mai sul canvas vero */
+          return (fns[k] = function () { mix(k); for (let i = 0; i < arguments.length; i++) mix(arguments[i]); });
+        }
+        return v;
+      },
+      set(_, k, v) {
+        mix(k); mix(v);
+        if (!(v && typeof v === 'object' && v.__gh != null)) real[k] = v;
+        return true;
+      }
+    });
+    return { ctx: proxy, hash: function () { return h >>> 0; } };
   }
 
   /* Hash leggero usato per offset deterministico dei marker flotta sulla
@@ -262,6 +311,13 @@
       this.mapLayer = 'detail';  // 'detail' | 'influence'
       this._influenceCache = null;
       this._influenceSig = '';
+
+      /* Fase 4 · passo C: cache di resa (mai nel save). */
+      this._forceRender = false;   // true = requestRender (camera/input), false = solo refresh
+      this._lastHash = null;       // hash della scena dell'ultimo render (null = ignoto)
+      this._spr = new Map();       // sprite di testo pre-renderizzati (chiave → canvas)
+      this._lay = null;            // piazzamento etichette dell'ultimo frame
+      this._frameBound = this._frame.bind(this);
     }
 
     mount(container, galaxy, state, opts) {
@@ -347,7 +403,7 @@
       // re-render quando i webfont (Orbitron, JetBrains Mono) sono pronti,
       // così le etichette canvas si "agganciano" senza rimbalzo di fallback.
       if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(() => { if (this.canvas) this.requestRender(); });
+        document.fonts.ready.then(() => { if (this.canvas) { this._spr.clear(); this.requestRender(); } });
       }
       return this;
     }
@@ -367,6 +423,7 @@
       if (this.canvas) this.canvas.replaceWith(this.canvas.cloneNode(false));
       this.canvas = null;
       this.ctx = null;
+      this._spr.clear(); this._lay = null; this._lastHash = null;
     }
 
     /* ---- Sfondo deterministico (dal seed): nebulose + polvere stellare ----
@@ -376,6 +433,8 @@
       // nebulose: blob morbidi in spazio mondo, vicino al piano galattico
       // Nebulose ridotte all'osso (richiesta utente "vista più pulita,
       // meno alone nubuloso colorato"): 6 macchie sobrie, alpha bassa.
+      // Passo C (Fase 4): non più disegnate; generate ancora per lasciare
+      // invariata la sequenza RNG di polvere e stelle.
       this.nebulae = [];
       const nNeb = 6;
       for (let i = 0; i < nNeb; i++) {
@@ -1315,22 +1374,59 @@
       this.onContext({ level: level, groupId: groupId, systemId: systemId });
     }
 
-    /* ---- Render (on-demand) ---- */
+    /* ---- Render (on-demand) ----
+       Fase 4 · passo C. Due richieste, un solo rAF in coda, nessun loop:
+       - requestRender(): ridisegno sicuro (camera, input, selezione, resize);
+       - requestRefresh(): lo stato di gioco potrebbe essere cambiato (Impulso):
+         si ridisegna solo se l'immagine cambierebbe (hash della scena calcolato
+         senza rasterizzare, vedi makeHashCtx). */
     requestRender() {
+      this._forceRender = true;
+      this._schedule();
+    }
+
+    requestRefresh() {
+      this._schedule();
+    }
+
+    _schedule() {
       if (this._needsRender) return;
       this._needsRender = true;
-      this._raf = requestAnimationFrame(this.render.bind(this));
+      this._raf = requestAnimationFrame(this._frameBound);
+    }
+
+    _frame() {
+      this._needsRender = false;
+      if (!this.ctx) return;
+      const force = this._forceRender;
+      this._forceRender = false;
+      if (force) { this.render(); return; }
+      const hc = makeHashCtx(this.ctx);
+      hc.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      this._drawScene(hc.ctx);
+      const h = hc.hash() ^ (this.canvas.width * 7919 + this.canvas.height);
+      if (h === this._lastHash) { this._emitContext(false); return; }
+      this.render();
+      this._lastHash = h;
     }
 
     render() {
       this._needsRender = false;
+      this._lastHash = null;
       const ctx = this.ctx;
       if (!ctx) return;
 
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.clearRect(0, 0, this.cssW, this.cssH);
+      this._drawScene(ctx);
+      this._emitContext(false);
+    }
 
-      this._drawNebulae(ctx);
+    _drawScene(ctx) {
+      /* Passo C: niente più nebulose. Misurate (§7f di docs/AUDIT_2026.md):
+         ~75–85% della rasterizzazione della mappa per un contributo medio di
+         1–1,5 livelli di alpha su 255 (invisibile). Restano generate in
+         _buildBackdrop solo per non spostare polvere e stelle (stesso RNG). */
       this._drawDust(ctx);
       this._drawEcliptic(ctx);
 
@@ -1340,9 +1436,12 @@
          rivelazione quasi completa — l'intermedio mostra entrambi i livelli
          a metà alpha invece di scambiarsi a uno scatto. */
       const regionAlpha = 1 - smoothstep(0.05, 0.95, reveal);
+      const influenceMode = this.mapLayer === 'influence';
+      /* Etichette (regioni + sistemi) piazzate insieme, con priorità e senza
+         sovrapposizioni, prima di disegnare (passo C). */
+      this._layoutLabels(reveal, regionAlpha);
 
       if (regionAlpha > 0.01) this._drawRegions(ctx, regionAlpha);
-      const influenceMode = this.mapLayer === 'influence';
       /* La heatmap imperi è una vista d'insieme: va mostrata a TUTTI i livelli
          di zoom, anzi è più utile a vista galassia (reveal≈0). Quindi è fuori
          dal gate `reveal>0.01` e non viene moltiplicata per reveal. */
@@ -1366,77 +1465,67 @@
           this._drawPhenomena(ctx, reveal);
         }
       }
-
-      this._emitContext(false);
-    }
-
-    /* Nebulose sobrie: niente più compositing additivo (era responsabile
-       della saturazione cumulativa), solo gradient morbidi a bassa alpha. */
-    _drawNebulae(ctx) {
-      ctx.save();
-      for (let i = 0; i < this.nebulae.length; i++) {
-        const n = this.nebulae[i];
-        const p = this.project(n.x, n.y, n.z);
-        const rad = n.r * this.scale * p.parallax;
-        if (p.x + rad < 0 || p.x - rad > this.cssW || p.y + rad < 0 || p.y - rad > this.cssH) continue;
-        const fade = clamp(0.6 + p.depth * 1.6, 0.35, 1.1);
-        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad);
-        g.addColorStop(0, hexA(n.color, n.alpha * fade));
-        g.addColorStop(0.55, hexA(n.color, n.alpha * 0.25 * fade));
-        g.addColorStop(1, hexA(n.color, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
     }
 
     /* Polvere stellare + poche stelle eroe. Tutto col z dello sfondo,
-       quindi ruota col disco e dà la sensazione di volume. */
+       quindi ruota col disco e dà la sensazione di volume.
+       Fase 4 · passo C: la polvere è raggruppata per tinta e alpha (20 livelli)
+       → ~10 riempimenti invece di ~350; le stelle eroe perdono bloom e spicchi
+       sfumati (40 gradienti per frame, "glow" fuori palette Plancia) e restano
+       un punto con una croce sottile. */
     _drawDust(ctx) {
+      const buckets = new Map();
       for (let i = 0; i < this.dust.length; i++) {
         const d = this.dust[i];
         const p = this.project(d.x, d.y, d.z);
         if (p.x < 0 || p.x > this.cssW || p.y < 0 || p.y > this.cssH) continue;
         const fade = clamp(0.55 + p.depth * 1.6, 0.3, 1.1);
-        ctx.fillStyle = d.warm ? hexA('#ffe6b0', d.alpha * fade) : hexA('#cfe0ff', d.alpha * fade);
+        const q = clamp(Math.round(d.alpha * fade * 20), 1, 20);
+        const key = (d.warm ? 100 : 0) + q;
+        let arr = buckets.get(key);
+        if (!arr) { arr = []; buckets.set(key, arr); }
         const sz = d.size * (0.85 + p.parallax * 0.5);
-        ctx.fillRect(p.x, p.y, sz, sz);
+        arr.push(p.x, p.y, sz);
       }
+      const keys = Array.from(buckets.keys()).sort((x, y) => x - y);
+      for (let k = 0; k < keys.length; k++) {
+        const key = keys[k];
+        const arr = buckets.get(key);
+        ctx.fillStyle = hexA(key >= 100 ? '#ffe6b0' : '#cfe0ff', (key % 100) / 20);
+        ctx.beginPath();
+        for (let j = 0; j < arr.length; j += 3) ctx.rect(arr[j], arr[j + 1], arr[j + 2], arr[j + 2]);
+        ctx.fill();
+      }
+      ctx.lineWidth = 1;
+      for (let pass = 0; pass < 2; pass++) {
+        const warm = pass === 1;
+        let any = false;
+        ctx.beginPath();
+        for (let i = 0; i < this.brightStars.length; i++) {
+          const b = this.brightStars[i];
+          if (b.warm !== warm) continue;
+          const p = this.project(b.x, b.y, b.z);
+          if (p.x < -40 || p.x > this.cssW + 40 || p.y < -40 || p.y > this.cssH + 40) continue;
+          const len = b.len * Math.min(p.parallax, 1.3) * 0.45;
+          ctx.moveTo(p.x - len, p.y); ctx.lineTo(p.x + len, p.y);
+          ctx.moveTo(p.x, p.y - len); ctx.lineTo(p.x, p.y + len);
+          any = true;
+        }
+        if (!any) continue;
+        ctx.strokeStyle = warm ? 'rgba(255,230,176,0.22)' : 'rgba(223,234,255,0.22)';
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
       for (let i = 0; i < this.brightStars.length; i++) {
         const b = this.brightStars[i];
         const p = this.project(b.x, b.y, b.z);
         if (p.x < -40 || p.x > this.cssW + 40 || p.y < -40 || p.y > this.cssH + 40) continue;
-        const col = b.warm ? '#ffe6b0' : '#dfeaff';
-        // cap del parallax sui dettagli decorativi: evita bloom giganti che
-        // saturano la mappa quando il pitch porta una stella vicina al viewer.
-        const par = Math.min(p.parallax, 1.3);
-        const len = b.len * par * 0.85;
-        this._spike(ctx, p.x, p.y, len, col, 0.4);
-        const bloomR = 6 * par;
-        const bg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, bloomR);
-        bg.addColorStop(0, hexA(col, 0.7));
-        bg.addColorStop(0.4, hexA(col, 0.16));
-        bg.addColorStop(1, hexA(col, 0));
-        ctx.fillStyle = bg;
-        ctx.beginPath(); ctx.arc(p.x, p.y, bloomR, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.9)';
-        ctx.beginPath(); ctx.arc(p.x, p.y, 1.3 * par, 0, Math.PI * 2); ctx.fill();
+        const r = 1.3 * Math.min(p.parallax, 1.3);
+        ctx.moveTo(p.x + r, p.y);
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       }
-    }
-
-    _spike(ctx, x, y, len, col, a) {
-      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-      ctx.lineWidth = 1;
-      for (let i = 0; i < dirs.length; i++) {
-        const gx = x + dirs[i][0] * len, gy = y + dirs[i][1] * len;
-        const g = ctx.createLinearGradient(x, y, gx, gy);
-        g.addColorStop(0, hexA(col, a));
-        g.addColorStop(1, hexA(col, 0));
-        ctx.strokeStyle = g;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(gx, gy); ctx.stroke();
-      }
+      ctx.fill();
     }
 
     /* Piano galattico (z=0) come cerchio tratteggiato: ancora di profondità. */
@@ -1481,15 +1570,15 @@
         const g = order[i];
         const col = groupColor(g.id);
         const isActive = g.id === this.activeGroupId;
-        const isHome = g.id === this.galaxy.homeGroupId;
         const isHover = g.id === this.hoverGroup;
         const c = this.project(g.cx, g.cy, g.cz || 0);
         const depthFade = clamp(0.75 + c.depth * 0.8, 0.7, 1.05);
 
         const zR = Math.max(Math.abs((g.maxZ || 0) - (g.cz || 0)),
                             Math.abs((g.cz || 0) - (g.minZ || 0)), 0.03);
-        const baseAlpha = (isActive || isHover ? 0.78 : 0.52) * alpha * depthFade;
-        const capAlpha  = (isActive || isHover ? 0.50 : 0.32) * alpha * depthFade;
+        /* Passo C: tinte smorzate e tratti un po' più tenui (Plancia). */
+        const baseAlpha = (isActive || isHover ? 0.75 : 0.45) * alpha * depthFade;
+        const capAlpha  = (isActive || isHover ? 0.45 : 0.26) * alpha * depthFade;
 
         if (g.hull && g.hull.length >= 3) {
           // equatore (z = cz, scala 1.0)
@@ -1519,41 +1608,21 @@
           }
           ctx.restore();
         }
-
-        // etichetta regione con backdrop scuro + stroke per restare leggibile
-        // sopra polvere/nebulose. Sempre frontale (proietta al centroide 3D).
-        const labelText = (isHome ? '★ ' : '') + g.name.toUpperCase();
-        const subText = g.members.length + ' sistemi';
-        ctx.font = '700 15px "Orbitron", "Eurostile", system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const m = ctx.measureText(labelText);
-        ctx.font = '600 12px "JetBrains Mono", ui-monospace, monospace';
-        const m2 = ctx.measureText(subText);
-        const bgW = Math.max(m.width, m2.width) + 24, bgH = 40;
-        // backdrop più opaco con bordo sottile del colore del gruppo
-        ctx.fillStyle = 'rgba(6,8,18,' + (0.82 * alpha) + ')';
-        ctx.fillRect(c.x - bgW / 2, c.y - bgH / 2, bgW, bgH);
-        ctx.strokeStyle = hexA(col, 0.45 * alpha * depthFade);
-        ctx.lineWidth = 1;
-        ctx.strokeRect(c.x - bgW / 2 + 0.5, c.y - bgH / 2 + 0.5, bgW - 1, bgH - 1);
-        // titolo regione: stroke scuro 3px + fill colore-label brillato
-        ctx.font = '700 15px "Orbitron", "Eurostile", system-ui, sans-serif';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = 3.5;
-        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        ctx.strokeText(labelText, c.x, c.y - 7);
-        const labelCol = isActive || isHover ? '#ffffff' : groupLabelColor(g.id);
-        ctx.fillStyle = hexA(labelCol, (isActive || isHover ? 1 : 0.98) * alpha * depthFade);
-        ctx.fillText(labelText, c.x, c.y - 7);
-        // sottotitolo "N sistemi" mono, anche lui con stroke
-        ctx.font = '600 12px "JetBrains Mono", ui-monospace, monospace';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        ctx.strokeText(subText, c.x, c.y + 11);
-        ctx.fillStyle = hexA('#e6edff', 0.95 * alpha * depthFade);
-        ctx.fillText(subText, c.x, c.y + 11);
       }
+
+      /* Etichette sopra a tutte le sacche (prima le sacche successive
+         coprivano le etichette precedenti), nella posizione decisa da
+         _layoutLabels; quelle che non trovano posto non si disegnano. */
+      const lay = this._lay && this._lay.reg;
+      if (!lay) return;
+      for (let i = 0; i < order.length; i++) {
+        const g = order[i];
+        const at = lay.get(g.id);
+        if (!at) continue;
+        ctx.globalAlpha = clamp(alpha * at.fade, 0, 1);
+        ctx.drawImage(at.spr, at.x, at.y, at.spr.__w, at.spr.__h);
+      }
+      ctx.globalAlpha = 1;
     }
 
     /* Disegna l'hull del gruppo a una specifica z, scalandolo da `g.cx, g.cy`
@@ -1602,20 +1671,11 @@
       /* Feedback 2026-06-17: soglia abbassata 0.7→0.45 così i nomi sistemi
          emergono già nello stato intermedio (sfumati da `globalAlpha=reveal`)
          mentre le etichette regione sono ancora visibili a metà alpha. */
-      const showLabels = reveal > 0.45;
       ctx.globalAlpha = reveal;
 
       // sistemi con almeno una colonia attiva (oltre al sistema base, evidenziato a parte).
-      const colonySys = new Set();
-      const colonies = root.ORION.game && root.ORION.game.colonies;
-      if (colonies) {
-        for (const k in colonies) {
-          const c = colonies[k];
-          if (!c || !c.colonized) continue;
-          const colon = k.indexOf(':');
-          if (colon > 0) colonySys.add(k.slice(0, colon));
-        }
-      }
+      const colonySys = this._colonySystems();
+      const lay = this._lay && this._lay.sys;
 
       // proietta tutti e z-sort
       const items = new Array(g.systems.length);
@@ -1654,15 +1714,14 @@
         const dAlpha = 0.7 * fade;
         const arcR = r + 2.5;
         const arcW = Math.max(1.2, r * 0.25);
+        /* Passo C: senza shadowBlur (un blur per nodo a ogni frame, e "glow"
+           fuori palette); resta il tratto largo e tenue sotto quello pieno. */
         ctx.save();
         ctx.beginPath();
         ctx.arc(p.x, p.y, arcR, Math.PI * 0.3, Math.PI * 0.7);
-        ctx.shadowColor = 'rgba(' + drgb + ',' + (dAlpha * 0.7) + ')';
-        ctx.shadowBlur = Math.max(4, r * 0.5);
-        ctx.strokeStyle = 'rgba(' + drgb + ',' + (dAlpha * 0.45) + ')';
+        ctx.strokeStyle = 'rgba(' + drgb + ',' + (dAlpha * 0.35) + ')';
         ctx.lineWidth = arcW + Math.max(2, r * 0.25);
         ctx.stroke();
-        ctx.shadowBlur = 0;
         ctx.beginPath();
         ctx.arc(p.x, p.y, arcR, Math.PI * 0.3, Math.PI * 0.7);
         ctx.strokeStyle = 'rgba(' + drgb + ',' + dAlpha + ')';
@@ -1697,9 +1756,12 @@
         if (isSel) this._reticle(ctx, p, r + 7, '#ff9d3c');
         else if (isHover) this._ring(ctx, p, r + 6, 'rgba(216,226,255,0.85)', 1.5);
 
-        const hasColony = colonySys.has(s.id);
-        if (d >= DISCOVERY.DETECTED && (showLabels || isHome || isSel || isHover || hasColony)) {
-          this._label(ctx, p, s.name, r, isSel || isHover || isHome || hasColony, fade);
+        /* Etichetta: posizione (o nessuna, se non c'è posto) da _layoutLabels. */
+        const at = lay && lay.get(i);
+        if (at) {
+          ctx.globalAlpha = reveal * at.alpha;
+          ctx.drawImage(at.spr, at.x, at.y, at.spr.__w, at.spr.__h);
+          ctx.globalAlpha = reveal;
         }
       }
       ctx.globalAlpha = 1;
@@ -1899,13 +1961,9 @@
         if (!csys) continue;
         var cp = this.project(csys.x, csys.y, csys.z || 0);
         if (cp.x < -40 || cp.x > this.cssW + 40 || cp.y < -40 || cp.y > this.cssH + 40) continue;
-        var cn = parseInt(cap.color.slice(1), 16);
-        var ccr = (cn >> 16) & 255, ccg = (cn >> 8) & 255, ccb = cn & 255;
         var capR = clamp(this.nodeRadius(cp.parallax) * 1.8, 6, 18);
 
-        ctx.save();
-        ctx.shadowColor = 'rgba(' + ccr + ',' + ccg + ',' + ccb + ',0.7)';
-        ctx.shadowBlur = capR * 1.2;
+        ctx.save();   /* passo C: senza shadowBlur (niente glow, Plancia) */
         ctx.strokeStyle = cap.color;
         ctx.lineWidth = Math.max(1.5, capR * 0.2);
         ctx.beginPath();
@@ -2012,10 +2070,9 @@
       const g = this.galaxy;
       const disc = this.state.discovery;
       const DET = DISCOVERY.DETECTED;
-      /* Pulse 1.6s deterministico (rispetta reduced-motion senza extra: il
-         valore è derivato dal tempo reale, non da uno stato di gioco). */
-      const phase = (performance.now() % 1600) / 1600;
-      const pulse = 0.55 + 0.45 * Math.abs(Math.sin(phase * Math.PI * 2));
+      /* Passo C: niente più pulsazione (teneva la mappa in un loop rAF
+         continuo finché c'era una minaccia). Valore fisso a metà corsa. */
+      const pulse = 0.7;
       const targets = new Set();
       ctx.save();
       ctx.globalAlpha = reveal;
@@ -2078,11 +2135,6 @@
         ctx.restore();
       }
       ctx.restore();
-      /* Mantieni il loop di render attivo finché c'è almeno una minaccia
-         (il pulse altrimenti si congela). */
-      if (targets.size > 0 && typeof this.requestRender === 'function') {
-        this.requestRender();
-      }
     }
 
     /* M18.x (richiesta utente 2026-06-18): flotte ambientali AI RILEVATE
@@ -2225,8 +2277,10 @@
         ctx.restore();
       }
       ctx.restore();
-      /* Mantieni il render fluido finché ci sono flotte in transito. */
-      if (anyTransit && typeof this.requestRender === 'function') this.requestRender();
+      /* Passo C: niente più loop rAF finché ci sono flotte in transito — la
+         posizione dipende dagli Impulsi, non dal tempo reale: ridisegnava
+         frame identici. Ci pensa requestRefresh() dopo ogni Impulso. */
+      void anyTransit;
     }
 
     /* M16 (decisione #81): marker delle tue stazioni spaziali. Sono tue →
@@ -2383,7 +2437,6 @@
         ctx.globalAlpha = reveal * (st && st.marked ? 0.55 : 1);
         ctx.lineWidth = 1.6;
         ctx.strokeStyle = color; ctx.fillStyle = color;
-        ctx.shadowColor = color; ctx.shadowBlur = 6;
         if (!known) {
           this._fspPoly(ctx, p.x, p.y, r, 4, -Math.PI / 2, false); // diamante cavo
           ctx.shadowBlur = 0;
@@ -2430,14 +2483,15 @@
       const DET = DISCOVERY.DETECTED;
       const TINT = { met: '#c8d2e4', en: '#f0d670', food: '#9fd0a8', water: '#80c8e6' };
 
-      /* Animazione del flusso (dash scorrevole) + pulse leggero dell'alpha. */
-      const now = Date.now();
-      const dashShift = -(now % 1600) / 1600 * 14;
-      const pulse = 0.78 + 0.22 * Math.sin(now / 360);
+      /* Passo C: rotte statiche (prima: tratteggio scorrevole + pulsazione,
+         cioè un loop rAF continuo finché una rotta era visibile). */
+      const dashShift = 0;
+      const pulse = 0.9;
 
       /* Path/minaccia non dipendono dalla camera (solo la proiezione cambia) →
-         li ricalcoliamo al più ogni ~400ms, non a ogni frame d'animazione. */
-      if (!this._tradeCache || now - this._tradeCache.t > 400) {
+         li ricalcoliamo una volta per Impulso (passo C: prima ogni ~400 ms di tempo reale). */
+      const nowI = game.timeImpulsi || 0;
+      if (!this._tradeCache || this._tradeCache.t !== nowI || this._tradeCache.n !== game.tradeRoutes.length) {
         const map = {};
         for (let i = 0; i < game.tradeRoutes.length; i++) {
           const r = game.tradeRoutes[i];
@@ -2450,7 +2504,7 @@
           const threat = (TR && TR.routeThreat) ? TR.routeThreat(game, path) : 0;
           map[r.id] = { path: path, danger: interrupted || threat > 0.12, interrupted: interrupted };
         }
-        this._tradeCache = { t: now, map: map };
+        this._tradeCache = { t: nowI, n: game.tradeRoutes.length, map: map };
       }
       const cache = this._tradeCache.map;
 
@@ -2520,8 +2574,7 @@
       }
       ctx.restore();
 
-      /* Mantieni viva l'animazione del flusso finché ci sono rotte visibili. */
-      if (drawnAny) this.requestRender();
+      void drawnAny;
     }
 
     /* M08 Fase B (decisione #46): rendering delle flotte sulla mappa.
@@ -2834,9 +2887,9 @@
       const sys = this.galaxy.systems;
       ctx.save();
       ctx.globalAlpha = clamp(reveal, 0, 1);
-      /* Pulse deterministico via timestamp */
-      const t = (Date.now() % 1200) / 1200;
-      const pulse = 0.6 + 0.4 * Math.abs(0.5 - t) * 2;
+      /* Passo C: anelli statici (prima pulsavano con un loop rAF continuo
+         per tutta la durata del picker). */
+      const pulse = 0.8;
       pk.reachable.forEach((sysId) => {
         const s = sys[sysId];
         if (!s) return;
@@ -2859,8 +2912,6 @@
           this._reticle(ctx, pp, r, ok ? 'rgba(110,220,255,0.9)' : 'rgba(255,92,108,0.85)');
         }
       }
-      /* Animation tick: continua a richiedere render finché picker è attivo. */
-      this.requestRender();
       ctx.restore();
     }
 
@@ -2964,24 +3015,210 @@
       }
     }
 
-    _label(ctx, p, text, r, strong, fade) {
-      /* decisione #80 — font dinamico: i nomi dei sistemi crescono man mano
-         che ci si avvicina (zoom dal livello Gruppo verso i Sistemi), come le
-         etichette dei corpi in zoom-in. Cap per non invadere lo schermo. */
-      const zoom = this.fitScale ? this.scale / this.fitScale : 1;
-      const fs = clamp(12 + (zoom - 1.5) * 2.4, 12, 22);
-      ctx.font = (strong ? '700 ' : '600 ') + fs.toFixed(1) + 'px "JetBrains Mono", ui-monospace, monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      const y = p.y + r + Math.max(5, fs * 0.42);
-      const a = (strong ? 1 : 0.88) * (fade == null ? 1 : fade);
-      // stroke scuro al posto del solo shadowBlur: più contrasto sui campi nebulosa
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(3, fs * 0.22);
-      ctx.strokeStyle = 'rgba(0,0,0,0.88)';
-      ctx.strokeText(text, p.x, y);
-      ctx.fillStyle = strong ? 'rgba(240,246,255,' + a + ')' : 'rgba(204,216,250,' + a + ')';
-      ctx.fillText(text, p.x, y);
+    /* Sistemi con almeno una colonia del giocatore (id numerici). Prima del
+       passo C il Set conteneva stringhe e veniva interrogato con l'id numerico:
+       l'anello delle colonie secondarie non compariva mai. */
+    _colonySystems() {
+      const out = new Set();
+      const colonies = root.ORION.game && root.ORION.game.colonies;
+      if (colonies) {
+        for (const k in colonies) {
+          const c = colonies[k];
+          if (!c || !c.colonized) continue;
+          const colon = k.indexOf(':');
+          if (colon > 0) out.add(Number(k.slice(0, colon)));
+        }
+      }
+      return out;
+    }
+
+    /* ---- Etichette (Fase 4 · passo C) ----
+       Testo pre-renderizzato in piccoli canvas (uno per testo/corpo/stato,
+       alla risoluzione del DPR): a ogni frame un drawImage invece di
+       strokeText + fillText. Cache svuotata quando arrivano i webfont. */
+    _sprite(key, w, h, draw) {
+      let c = this._spr.get(key);
+      if (c) return c;
+      if (this._spr.size > 800) this._spr.clear();
+      const d = this.dpr || 1;
+      c = document.createElement('canvas');
+      c.width = Math.max(1, Math.ceil(w * d));
+      c.height = Math.max(1, Math.ceil(h * d));
+      const x = c.getContext('2d');
+      x.scale(d, d);
+      draw(x);
+      c.__w = w; c.__h = h; c.__key = key;
+      this._spr.set(key, c);
+      return c;
+    }
+
+    _measure(font, text) {
+      if (!this._mctx) this._mctx = document.createElement('canvas').getContext('2d');
+      this._mctx.font = font;
+      return this._mctx.measureText(text).width;
+    }
+
+    /* Nome di sistema: font che cresce con lo zoom (decisione #80), a passi di
+       1 px; contorno scuro per restare leggibile sulle sacche. */
+    _sysLabelSprite(text, fs, strong) {
+      const font = (strong ? '700 ' : '600 ') + fs + 'px "JetBrains Mono", ui-monospace, monospace';
+      const key = 's|' + font + '|' + text + '|' + this.dpr;
+      const hit = this._spr.get(key);
+      if (hit) return hit;
+      const lw = Math.max(3, fs * 0.22);
+      const pad = Math.ceil(lw / 2) + 1;
+      const w = Math.ceil(this._measure(font, text)) + pad * 2;
+      const h = Math.ceil(fs * 1.25) + pad * 2;
+      const c = this._sprite(key, w, h, function (x) {
+        x.font = font; x.textAlign = 'left'; x.textBaseline = 'top';
+        x.lineJoin = 'round'; x.lineWidth = lw; x.strokeStyle = 'rgba(0,0,0,0.85)';
+        x.strokeText(text, pad, pad);
+        x.fillStyle = strong ? '#eef2f6' : '#c3ccd6';
+        x.fillText(text, pad, pad);
+      });
+      c.__pad = pad;
+      return c;
+    }
+
+    /* Etichetta di regione: riquadro grigio del pannello (Plancia), testo
+       neutro, la tinta della regione solo come barra a sinistra e bordo. */
+    _regionLabelSprite(g, hi, isHome) {
+      const col = groupColor(g.id);
+      const title = (isHome ? '★ ' : '') + g.name.toUpperCase();
+      const sub = g.members.length + ' sistemi';
+      const key = 'r|' + title + '|' + sub + '|' + col + '|' + (hi ? 1 : 0) + '|' + this.dpr;
+      const hit = this._spr.get(key);
+      if (hit) return hit;
+      const f1 = '700 15px "Orbitron", "Eurostile", system-ui, sans-serif';
+      const f2 = '600 12px "JetBrains Mono", ui-monospace, monospace';
+      const w = Math.ceil(Math.max(this._measure(f1, title), this._measure(f2, sub))) + 28;
+      const h = 40;
+      const c = this._sprite(key, w, h, function (x) {
+        x.fillStyle = 'rgba(30,34,40,0.9)';
+        x.fillRect(0, 0, w, h);
+        x.strokeStyle = hexA(col, hi ? 0.9 : 0.45);
+        x.lineWidth = 1;
+        x.strokeRect(0.5, 0.5, w - 1, h - 1);
+        x.fillStyle = col;
+        x.fillRect(0, 0, 3, h);
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = f1; x.fillStyle = hi ? '#ffffff' : '#e8edf2';
+        x.fillText(title, (w + 3) / 2, h / 2 - 7);
+        x.font = f2; x.fillStyle = '#aab4bf';
+        x.fillText(sub, (w + 3) / 2, h / 2 + 11);
+      });
+      c.__pad = 0;
+      return c;
+    }
+
+    /* Piazzamento delle etichette con priorità, senza sovrapposizioni.
+       Ordine: sistema selezionato > sotto il puntatore > origine > colonie
+       (sempre mostrate) > regioni > altri sistemi; quando lo zoom ha quasi
+       fatto sparire le regioni (alpha < 0,5) i nomi dei sistemi passano
+       davanti alle regioni. Ogni etichetta prova alcune posizioni (sistema:
+       sotto, sopra, a sinistra — a destra ci sono i quadratini delle civiltà;
+       regione: sul baricentro, sopra, sotto) e prende la prima libera;
+       se nessuna è libera non viene disegnata. Selezionato e puntatore
+       vincono sempre. */
+    _layoutLabels(reveal, regionAlpha) {
+      if (typeof document === 'undefined') { this._lay = null; return; }
+      const W = this.cssW, H = this.cssH, dpr = this.dpr || 1;
+      const snap = v => Math.round(v * dpr) / dpr;
+      const cands = [];
+      const nodes = [];   // ostacoli: i nodi visibili (un'etichetta non copre una stella)
+      const regionsFirst = regionAlpha >= 0.5;
+      if (reveal > 0.01) {
+        const g = this.galaxy;
+        const disc = this.state.discovery;
+        const colonySys = this._colonySystems();
+        const showLabels = reveal > 0.45;
+        const zoom = this.fitScale ? this.scale / this.fitScale : 1;
+        const fs = Math.round(clamp(12 + (zoom - 1.5) * 2.4, 12, 22));
+        for (let i = 0; i < g.systems.length; i++) {
+          const s = g.systems[i];
+          if (disc[i] < DISCOVERY.DETECTED) continue;
+          if (reveal > 0.3) {
+            const pn = this.project(s.x, s.y, s.z || 0);
+            const rn = this.nodeRadius(pn.parallax) + 2;
+            if (pn.x > -rn && pn.x < W + rn && pn.y > -rn && pn.y < H + rn) nodes.push([pn.x - rn, pn.y - rn, pn.x + rn, pn.y + rn, i]);
+          }
+          const isHome = i === g.homeId, isSel = i === this.state.selectedId, isHover = i === this.hoverSystem;
+          const hasColony = colonySys.has(i);
+          const strong = isHome || isSel || isHover || hasColony;
+          if (!showLabels && !strong) continue;
+          const p = this.project(s.x, s.y, s.z || 0);
+          if (p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue;
+          const r = this.nodeRadius(p.parallax);
+          const spr = this._sysLabelSprite(s.name, fs, strong);
+          const w = spr.__w, h = spr.__h, pad = spr.__pad;
+          const fade = clamp(0.78 + p.depth * 0.9, 0.7, 1.0);
+          const prio = isSel ? 1000 : isHover ? 990 : isHome ? 980 : hasColony ? 900
+            : (regionsFirst ? 100 : 600) + p.depth * 10;
+          cands.push({
+            kind: 's', id: i, spr: spr, prio: prio, force: isSel || isHover, pad: pad,
+            alpha: (strong ? 1 : 0.88) * fade,
+            pos: [
+              [p.x - w / 2, p.y + r + Math.max(5, fs * 0.42) - pad],
+              [p.x - w / 2, p.y - r - 4 - h + pad],
+              [p.x - r - 6 - w + pad, p.y - h / 2]
+            ]
+          });
+        }
+      }
+      if (regionAlpha > 0.01) {
+        const groups = this.galaxy.groups;
+        for (let i = 0; i < groups.length; i++) {
+          const gr = groups[i];
+          const isActive = gr.id === this.activeGroupId, isHover = gr.id === this.hoverGroup;
+          const isHome = gr.id === this.galaxy.homeGroupId;
+          const c = this.project(gr.cx, gr.cy, gr.cz || 0);
+          const spr = this._regionLabelSprite(gr, isActive || isHover, isHome);
+          const w = spr.__w, h = spr.__h;
+          if (c.x + w / 2 < 0 || c.x - w / 2 > W || c.y + h / 2 < 0 || c.y - h / 2 > H) continue;
+          const prio = (isActive || isHover ? 870 : isHome ? 860 : (regionsFirst ? 500 : 50)) + (gr.members ? gr.members.length : 0) * 0.1 + c.depth;
+          cands.push({
+            kind: 'r', id: gr.id, spr: spr, prio: prio, force: isActive || isHover, pad: 0,
+            fade: clamp(0.75 + c.depth * 0.8, 0.7, 1.05),
+            pos: [
+              [c.x - w / 2, c.y - h / 2],
+              [c.x - w / 2, c.y - h / 2 - (h + 6)],
+              [c.x - w / 2, c.y + h / 2 + 6]
+            ]
+          });
+        }
+      }
+      cands.sort((a, b) => b.prio - a.prio);
+      const placed = [];
+      const sys = new Map(), reg = new Map();
+      const M = 2;
+      for (let k = 0; k < cands.length; k++) {
+        const cd = cands[k];
+        const ins = Math.max(0, cd.pad - 1);
+        const w = cd.spr.__w - ins * 2, h = cd.spr.__h - ins * 2;
+        let at = null;
+        for (let q = 0; q < cd.pos.length && !at; q++) {
+          const x0 = cd.pos[q][0] + ins, y0 = cd.pos[q][1] + ins;
+          if (x0 + w < 0 || x0 > W || y0 + h < 0 || y0 > H) continue;
+          let free = true;
+          for (let j = 0; j < placed.length; j++) {
+            const o = placed[j];
+            if (x0 < o[2] + M && o[0] < x0 + w + M && y0 < o[3] + M && o[1] < y0 + h + M) { free = false; break; }
+          }
+          for (let j = 0; free && j < nodes.length; j++) {
+            const o = nodes[j];
+            if (cd.kind === 's' && o[4] === cd.id) continue;
+            if (x0 < o[2] && o[0] < x0 + w && y0 < o[3] && o[1] < y0 + h) free = false;
+          }
+          if (free) at = cd.pos[q];
+        }
+        if (!at && cd.force) at = cd.pos[0];
+        if (!at) continue;
+        placed.push([at[0] + ins, at[1] + ins, at[0] + ins + w, at[1] + ins + h]);
+        const e = { spr: cd.spr, x: snap(at[0]), y: snap(at[1]) };
+        if (cd.kind === 's') { e.alpha = cd.alpha; sys.set(cd.id, e); }
+        else { e.fade = cd.fade; reg.set(cd.id, e); }
+      }
+      this._lay = { sys: sys, reg: reg };
     }
 
     _dangerRGB(d) {

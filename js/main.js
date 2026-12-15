@@ -584,8 +584,9 @@ function resolveDxColonyKey() {
 function persistGame(game) {
   if (ORION.save && ORION.save.autosave) ORION.save.autosave(game);
   // Le colonie sono cambiate (build/colonize/advance): la mappa galassia
-  // mostra anelli caldi sui sistemi colonizzati → forziamo un redraw.
-  if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
+  // mostra anelli caldi sui sistemi colonizzati. Fase 4 · passo C: refresh,
+  // cioè ridisegno solo se l'immagine della mappa cambierebbe davvero.
+  if (ORION.map && ORION.map.requestRefresh) ORION.map.requestRefresh();
 }
 function clearSavedGame() {
   if (ORION.save && ORION.save.clearAutosave) ORION.save.clearAutosave();

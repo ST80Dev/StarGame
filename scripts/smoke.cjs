@@ -63,6 +63,27 @@ const MIME = {
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   });
   await shot('01-start');
+  /* Mappa galassia (Fase 4 · passo C): le etichette piazzate (regioni e
+     sistemi) non devono sovrapporsi, a tre zoom. */
+  await step('etichette galassia', async () => {
+    await page.locator('.nav-item', { hasText: 'Galassia' }).first().click({ force: true });
+    await page.waitForTimeout(500);
+    const bad = await page.evaluate(() => {
+      const m = window.ORION.map; if (!m || !m._layoutLabels) return ['mappa assente'];
+      const out = [];
+      const ov = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+      for (const mul of [1, 1.6, 3]) {
+        m.resetView(); m.scale = m.fitScale * mul; m.render();
+        const r = [];
+        m._lay.sys.forEach(e => { const p = Math.max(0, e.spr.__pad - 1); r.push([e.x + p, e.y + p, e.x + e.spr.__w - p, e.y + e.spr.__h - p]); });
+        m._lay.reg.forEach(e => r.push([e.x, e.y, e.x + e.spr.__w, e.y + e.spr.__h]));
+        for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (ov(r[i], r[j])) out.push(mul + '×');
+      }
+      m.resetView(); m.requestRender();
+      return out;
+    });
+    if (bad.length) throw new Error('etichette sovrapposte a ' + bad.join(', '));
+  });
   for (const name of ['Galassia', 'Gruppo', 'Sistema', 'Pianeta']) {
     await step('nav ' + name, async () => {
       await page.locator('.nav-item', { hasText: name }).first().click({ force: true });
