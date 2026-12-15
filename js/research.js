@@ -672,7 +672,7 @@
     civs.forEach(function (c) {
       const nudge = TECH_REACTION_BIAS[c.vocation];
       if (!nudge) return;
-      c.disposition = Math.max(-100, Math.min(100, (c.disposition || 0) + nudge));
+      ORION.relations.shiftDisposition(c, nudge);
     });
     if (events) {
       events.push({ kind: 'tech-reaction', techId: tech.id, name: tech.name,

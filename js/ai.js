@@ -1002,8 +1002,8 @@
     }
     if (!civ.phase || !PHASES[civ.phase]) civ.phase = 'growth';
     if (civ.phaseSince == null) civ.phaseSince = 0;
-    if (!civ.relation) civ.relation = 'peace';
-    if (civ.disposition == null) civ.disposition = baseDisposition(civ.alignment);
+    if (!civ.relation) ORION.relations.setRelation(civ, 'peace');
+    if (civ.disposition == null) ORION.relations.setDisposition(civ, baseDisposition(civ.alignment));
     /* M10 Fase B punto 2 (decisione #52 §13.10): inizializza il grado di
        scoperta. Save legacy che avevano `civ.contacted=true` partono come
        'contacted' (interazione minima 1); gli altri come 'unknown'. */
@@ -1230,8 +1230,9 @@
       target += ORION.diplomacy.relationDispositionBias(civ);
     }
     target = Math.max(-100, Math.min(100, target));
-    civ.disposition += (target - civ.disposition) * CFG.DISPOSITION_DRIFT;
-    civ.disposition = Math.max(-100, Math.min(100, civ.disposition));
+    const cur = civ.disposition;
+    ORION.relations.setDisposition(civ,
+      Math.max(-100, Math.min(100, cur + (target - cur) * CFG.DISPOSITION_DRIFT)));
   }
   function civBordersPlayer(game, civ) {
     const galaxy = game.galaxy;
@@ -1545,7 +1546,7 @@
          un'incursione di livello più alto (≤ +25%). Lo scontro vero è
          comunque scalato da `materialize` (fpMul/hpMul). */
       const level = Math.max(1, Math.round((civ.power / 30) * (1 + TECH_CFG.FP_GAIN * techNorm(game, civ))));
-      civ.relation = 'war';
+      ORION.relations.setRelation(civ, 'war');
       game.incursions.push({
         id: id, kind: 'ai', civId: civ.id, civName: civ.name, civColor: civ.color,
         fromSysId: sysArr[0], targetSysId: best.sysId, targetColonyKey: best.key, targetStationId: best.stationId || null,

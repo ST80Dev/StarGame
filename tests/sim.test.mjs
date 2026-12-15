@@ -326,3 +326,42 @@ describe('pagamenti: API unica ORION.stock (passo D1)', () => {
     expect(O.stock.payerKey(g2, { fallback: 'home' })).toBe('x');  // home presente anche se non colonizzata (come prima)
   });
 });
+
+describe('disposizione/relazione: façade unica ORION.relations (passo D1)', () => {
+  it('shiftDisposition: limiti espliciti, default −100..100', () => {
+    const { O } = fresh();
+    const R = O.relations;
+    const c = { disposition: 95 };
+    R.shiftDisposition(c, 10); expect(c.disposition).toBe(100);
+    R.shiftDisposition(c, 10, { max: null }); expect(c.disposition).toBe(110);
+    const d = { disposition: -95 };
+    R.shiftDisposition(d, -10, { min: null }); expect(d.disposition).toBe(-105);
+    const e = {};
+    R.shiftDisposition(e, -15, { min: null, max: null }); expect(e.disposition).toBe(-15);
+  });
+  it('raise/lowerDisposition e setRelation/ensure', () => {
+    const { O } = fresh();
+    const R = O.relations;
+    const c = { disposition: 5 };
+    R.raiseDisposition(c, 20); expect(c.disposition).toBe(20);
+    R.lowerDisposition(c, -30); expect(c.disposition).toBe(-30);
+    const d = {};
+    expect(R.ensure(d)).toBe('peace');
+    R.setRelation(d, 'war'); expect(R.relation(d)).toBe('war');
+    expect(R.disposition(d)).toBe(0);
+  });
+  it('nessuna scrittura diretta fuori dalla façade nei moduli di simulazione', () => {
+    const fs = require('fs'), path = require('path');
+    const dir = path.join(path.dirname(require.resolve('./harness.cjs')), '..', 'js');
+    const skip = new Set(['relations.js', 'main.js']);
+    const bad = [];
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.js') || skip.has(f)) continue;
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      src.split('\n').forEach((l, i) => {
+        if (/\.(disposition|relation)\s*(=[^=]|\+=|-=|\+\+|--)/.test(l)) bad.push(f + ':' + (i + 1));
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});

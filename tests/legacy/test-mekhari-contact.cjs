@@ -18,7 +18,7 @@ function load(rel) {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
   return eval('(function(globalThis,window){' + src + '\nreturn globalThis.ORION;})')(root, root);
 }
-load('js/rng.js'); load('js/utils.js'); load('js/galaxy.js'); load('js/ai.js');
+load('js/rng.js'); load('js/utils.js'); load('js/relations.js'); load('js/galaxy.js'); load('js/ai.js');
 root.ORION.treasury = { totalCredits: g => g._cr, spendCredits: (g, c) => { g._cr -= c; return { ok: true }; } };
 root.ORION.diplomacy = { reputation: g => g.reputation, adjustReputation: (g, d) => { g.reputation += d; } };
 const ORION = load('js/mekhari.js');

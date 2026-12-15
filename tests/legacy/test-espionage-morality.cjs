@@ -27,6 +27,7 @@ function load(rel) {
 }
 load('js/rng.js');
 load('js/utils.js');
+load('js/relations.js');
 load('js/victory.js');
 const ORION = load('js/espionage.js');
 

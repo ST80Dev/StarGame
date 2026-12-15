@@ -226,7 +226,7 @@
         enemyKind = 'ai';
         /* Aggressione contro una civiltà non già ostile: la relazione si
            deteriora (la diplomazia piena è M11). */
-        if (civAttacked && !civHostile) civ.disposition = Math.max(-100, civ.disposition - 25);
+        if (civAttacked && !civHostile) ORION.relations.setDisposition(civ, Math.max(-100, civ.disposition - 25));
         /* Coesione #54: attaccare un membro di un sistema coeso indispone
            anche gli ALTRI proprietari (solidarietà locale, −15 ciascuno). */
         if (civAttacked && root.ORION.cohesion && root.ORION.cohesion.applyAttackPenalty) {

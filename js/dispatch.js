@@ -178,7 +178,7 @@
 
   function clampDisp(civ, delta) {
     if (!civ) return;
-    civ.disposition = Math.max(-100, Math.min(100, (civ.disposition || 0) + delta));
+    ORION.relations.shiftDisposition(civ, delta);
   }
 
   function addReputation(game, delta, source, label) {
