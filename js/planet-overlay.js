@@ -322,9 +322,9 @@
        contesto non serve un badge dedicato, vivono già nella tab). */
     const bS = this.badges.s;
     let wasteShown = false;
-    if (ORION.time && ORION.time.ensureWaste && ORION.time.wasteCapacity) {
-      const w = ORION.time.ensureWaste(c);
-      const cap = ORION.time.wasteCapacity(c) || 1;
+    if (ORION.colonyEcon && ORION.colonyEcon.ensureWaste && ORION.colonyEcon.wasteCapacity) {
+      const w = ORION.colonyEcon.ensureWaste(c);
+      const cap = ORION.colonyEcon.wasteCapacity(c) || 1;
       const sat = Math.max(0, (w.stock || 0) / cap);
       if (sat >= 0.4) {
         wasteShown = true;

@@ -268,10 +268,10 @@
     return a.noun + ' ' + (a.direct ? '' : 'di ') + e.proper;
   }
   function currentDsLabel(payload) {
-    if (!payload || !ORION.time || !ORION.time.format) return '—';
+    if (!payload || !ORION.calendar || !ORION.calendar.format) return '—';
     /* Decisione di sessione: il tempo parte da 0, ignoriamo startEpochOrbita
        anche sui save vecchi (= sottrazione dell'offset iniziale). */
-    return ORION.time.format(payload.timeImpulsi || 0, 'compact');
+    return ORION.calendar.format(payload.timeImpulsi || 0, 'compact');
   }
 
   function saveSlot(idx, game, name) {

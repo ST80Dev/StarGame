@@ -1444,7 +1444,7 @@
     if ((game.timeImpulsi || 0) < 120) return;
     const nests = game.piracy && game.piracy.nests;
     if (!nests || !nests.length) return;
-    const T = ORION.time, cfg = (T && T.CFG) || {};
+    const cfg = ORION.simConfig.CFG;
     const pressure = (game.warState && game.warState.pressure) || 0;
     const base = (cfg.PIRATE_INCURSION_BASE != null ? cfg.PIRATE_INCURSION_BASE : 0.05);
     const slope = (cfg.PIRATE_INCURSION_PRESSURE != null ? cfg.PIRATE_INCURSION_PRESSURE : 0.25);
@@ -1492,7 +1492,7 @@
       return c.alive && (c.planets || []).length;
     });
     if (!civs.length) return;
-    const T = ORION.time, cfg = (T && T.CFG) || {};
+    const cfg = ORION.simConfig.CFG;
     const pressure = (game.warState && game.warState.pressure) || 0;
     const cols = [];
     Object.keys(game.colonies || {}).forEach(function (k) {

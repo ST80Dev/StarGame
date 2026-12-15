@@ -148,8 +148,8 @@
       const a = all.find(function (x) { return x.id === e.prefix; }) || { noun: 'Repubblica' };
       return a.noun + ' ' + (a.direct ? '' : 'di ') + e.proper;
     })();
-    const dsLabel = (ORION.time && ORION.time.format)
-      ? ORION.time.format(game.timeImpulsi || 0, 'compact') : null;
+    const dsLabel = (ORION.calendar && ORION.calendar.format)
+      ? ORION.calendar.format(game.timeImpulsi || 0, 'compact') : null;
     return { empireLabel: empireLabel, dsLabel: dsLabel };
   }
 
@@ -236,8 +236,8 @@
       /* Restituiamo metadata leggere — NIENTE payload, per non gonfiare la UI. */
       return arr.map(function (b, i) {
         const p = b.payload || {};
-        const ds = (ORION.time && ORION.time.format)
-          ? ORION.time.format(p.timeImpulsi || 0, 'compact') : '—';
+        const ds = (ORION.calendar && ORION.calendar.format)
+          ? ORION.calendar.format(p.timeImpulsi || 0, 'compact') : '—';
         return {
           idx: i,
           ts: b.ts || 0,

@@ -215,14 +215,6 @@
       game.chronicle.unshift(entry);
       if (game.chronicle.length > 200) game.chronicle.length = 200;
     }
-    /* Opzionale: auto-pausa quando si peggiora di fascia su ICG ≥ Crisi
-       (decisione #31: eventi importanti pausano). */
-    if (kind === 'icg-threshold' && payload && payload.direction === 'up'
-        && (payload.toBand === 'Crisi' || payload.toBand === 'Collasso')) {
-      if (ORION.time && ORION.time.autoPauseIfRunning) {
-        try { ORION.time.autoPauseIfRunning('icg-threshold'); } catch (_) { /* niente */ }
-      }
-    }
   }
 
   /* ------------------------------------------------------------------

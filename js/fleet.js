@@ -2966,7 +2966,7 @@
        `colony.colonizing` con `fleetId`, transita a foundation. La colonia
        compare in UI come "in arrivo" coerente con la convenzione M05.
      - foundation (resto del countdown): la nave è "atterrata"/impegnata.
-       Al termine: colonia operativa (delega a ORION.time.completeColonization
+       Al termine: colonia operativa (delega a ORION.colonyEcon.completeColonization
        per stock/pop iniziali coerenti), fleet sblocca la coloniale, evento
        colony-done emesso. */
   function tickColonizePhase(game, fleet, events) {
@@ -3012,7 +3012,7 @@
         return;
       }
       colony.colonizing = {
-        startedAt: (ORION.time && ORION.time.currentDS) ? ORION.time.currentDS(game) : null,
+        startedAt: (ORION.calendar && ORION.calendar.currentDS) ? ORION.calendar.currentDS(game) : null,
         duration: order.foundationI,
         fleetId: fleet.id
       };
@@ -3037,13 +3037,13 @@
          nasce a 2 livelli invece di 1. */
       const colony = game.colonies && game.colonies[colKey];
       const seedLevels = Math.max(1, fleet.popOnboard || 0);
-      if (colony && !colony.colonized && ORION.time && ORION.time.completeColonization) {
-        ORION.time.completeColonization(game, colony, colKey, null, events, { seedLevels: seedLevels });
+      if (colony && !colony.colonized && ORION.colonyEcon && ORION.colonyEcon.completeColonization) {
+        ORION.colonyEcon.completeColonization(game, colony, colKey, null, events, { seedLevels: seedLevels });
       } else if (colony && !colony.colonized) {
         /* Fallback se completeColonization non disponibile: applica il
            contratto minimo (coerente con processColonizing legacy). */
         colony.colonized = true;
-        if (ORION.time && ORION.time.currentDS) colony.colonizedDS = ORION.time.currentDS(game);
+        if (ORION.calendar && ORION.calendar.currentDS) colony.colonizedDS = ORION.calendar.currentDS(game);
         colony.pop = colony.pop || { total: 0, cap: 0, classes: {} };
         colony.pop.total = Math.max(colony.pop.total || 0, seedLevels);
         colony.stock = colony.stock || { met: 40, en: 30, food: 20, water: 20 };
