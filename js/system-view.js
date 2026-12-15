@@ -67,6 +67,16 @@
 
       this.hoverKey = null;
       this.selectedKey = null;
+      /* Anomalie selezionabili (fix UI 2026-12): indice in system.anomalies.
+         Stato solo di vista: non passa per onSelectBody (non sono corpi). */
+      this.hoverAnomaly = null;
+      this.selectedAnomaly = null;
+      /* Etichette: raccolte durante il disegno, piazzate a fine frame. */
+      this._labels = [];
+      this._obstacles = [];
+      this._labelHits = [];
+      this._lwCache = new Map();
+      this.labelStats = { placed: 0, moved: 0, hidden: 0 };
 
       this.pointers = new Map();
       this.dragging = false;
@@ -116,6 +126,14 @@
       this._tooltip = tip;
       this._chipHits = [];
 
+      /* Scheda dell'anomalia selezionata: stessa resa del tooltip, ancorata
+         al marker, non intercetta il puntatore. */
+      var card = document.createElement('div');
+      card.className = 'sysview-tooltip sysview-tooltip--card';
+      card.style.display = 'none';
+      container.appendChild(card);
+      this._anCard = card;
+
       /* Pulsanti zoom +/- (richiesta utente 2026-06-26): colonna laterale a dx,
          per touch dove manca la rotella. Nascosti su desktop via CSS. Riusa la
          classe .gmap-zoom della mappa galassia per stile coerente. */
@@ -161,6 +179,7 @@
       this._fxRaf = 0; this._fx = [];
       this._anim = false;
       if (this._tooltip) { this._tooltip.remove(); this._tooltip = null; }
+      if (this._anCard) { this._anCard.remove(); this._anCard = null; }
       if (this.canvas) this.canvas.replaceWith(this.canvas.cloneNode(false));
       this.canvas = null;
       this.ctx = null;
@@ -238,35 +257,66 @@
       return null;
     }
 
-    /* ---- Hit testing ---- */
-    pickBody(sx, sy) {
+    /* ---- Hit testing ----
+       Fix UI 2026-12: con più oggetti sotto il puntatore vince l'oggetto
+       PUNTIFORME più vicino (pianeti, lune, marker anomalia); cinture solo se
+       nessun punto è a portata. Poi le etichette (clic sul nome). La cintura
+       resta selezionabile cliccandola lontano da altri oggetti. */
+    _pickAt(sx, sy) {
       if (!this.revealed()) return null;
       const bs = this.system.bodies;
       let best = null, bestD = Infinity;
-      const consider = (body) => {
-        const def = BODY_TYPES[body.type];
-        if (def.cat === 'belt') {
-          // selezione per prossimità all'anello
-          const c = this.worldToScreen(0, 0);
-          const dr = Math.sqrt((sx - c.x) * (sx - c.x) + (sy - c.y) * (sy - c.y));
-          const ringR = body.orbit * this.scale;
-          const tol = body.beltWidth * this.scale * 0.5 + 7;
-          const d = Math.abs(dr - ringR);
-          if (d <= tol && d < bestD) { bestD = d; best = body.key; }
-          return;
-        }
-        const w = this.bodyWorldPos(body);
-        const p = this.worldToScreen(w.x, w.y);
-        const r = Math.max(this._screenRadius(body), 6) + 6;
-        const dx = p.x - sx, dy = p.y - sy;
-        const d = Math.sqrt(dx * dx + dy * dy);
-        if (d <= r && d < bestD) { bestD = d; best = body.key; }
+      const pt = (px, py, r, hit) => {
+        const d = Math.hypot(px - sx, py - sy);
+        if (d <= r && d < bestD) { bestD = d; best = hit; }
       };
       for (let i = 0; i < bs.length; i++) {
-        consider(bs[i]);
-        for (let m = 0; m < bs[i].moons.length; m++) consider(bs[i].moons[m]);
+        const list = [bs[i]].concat(bs[i].moons);
+        for (let k = 0; k < list.length; k++) {
+          const body = list[k];
+          if (BODY_TYPES[body.type].cat === 'belt') continue;
+          const w = this.bodyWorldPos(body);
+          const p = this.worldToScreen(w.x, w.y);
+          pt(p.x, p.y, Math.max(this._screenRadius(body), 6) + 6, { type: 'body', key: body.key });
+        }
+      }
+      const A = this.system.anomalies || [];
+      for (let i = 0; i < A.length; i++) {
+        const p = this._anomalyScreen(A[i]);
+        pt(p.x, p.y, 12, { type: 'anomaly', idx: i });
+      }
+      if (best) return best;
+      const LH = this._labelHits;
+      for (let i = 0; i < LH.length; i++) {
+        const h = LH[i];
+        if (sx >= h.x0 && sx <= h.x1 && sy >= h.y0 && sy <= h.y1) return h.hit;
+      }
+      const c = this.worldToScreen(0, 0);
+      const dr = Math.hypot(sx - c.x, sy - c.y);
+      for (let i = 0; i < bs.length; i++) {
+        const body = bs[i];
+        if (BODY_TYPES[body.type].cat !== 'belt') continue;
+        const tol = body.beltWidth * this.scale * 0.5 + 7;
+        const d = Math.abs(dr - body.orbit * this.scale);
+        if (d <= tol && d < bestD) { bestD = d; best = { type: 'body', key: body.key }; }
       }
       return best;
+    }
+
+    /* Compatibilità (chiamanti esterni): solo corpi celesti. */
+    pickBody(sx, sy) {
+      const h = this._pickAt(sx, sy);
+      return h && h.type === 'body' ? h.key : null;
+    }
+
+    _anomalyScreen(an) {
+      return this.worldToScreen(Math.cos(an.angle) * an.orbit, Math.sin(an.angle) * an.orbit);
+    }
+
+    selectAnomaly(idx) {
+      if (this.selectedKey !== null) this.selectBody(null, { reframe: false });
+      this.selectedAnomaly = idx;
+      this.requestRender();
     }
 
     _screenRadius(body) { return (body.radius || 0) * this.scale; }
@@ -301,10 +351,13 @@
     _onPointerMove(e) {
       const p = this._localPos(e);
       if (!this.pointers.has(e.pointerId)) {
-        const hk = this.pickBody(p.x, p.y);
-        if (hk !== this.hoverKey) {
+        const h = this._pickAt(p.x, p.y);
+        const hk = h && h.type === 'body' ? h.key : null;
+        const ha = h && h.type === 'anomaly' ? h.idx : null;
+        if (hk !== this.hoverKey || ha !== this.hoverAnomaly) {
           this.hoverKey = hk;
-          this.canvas.style.cursor = hk ? 'pointer' : 'grab';
+          this.hoverAnomaly = ha;
+          this.canvas.style.cursor = h ? 'pointer' : 'grab';
           this.requestRender();
         }
         this._updateChipTooltip(p);
@@ -379,12 +432,13 @@
     }
 
     _handleClick(sx, sy) {
-      const key = this.pickBody(sx, sy);
-      this.selectBody(key); // key === null deseleziona
+      const h = this._pickAt(sx, sy);
+      if (h && h.type === 'anomaly') { this.selectAnomaly(h.idx); return; }
+      this.selectBody(h ? h.key : null); // null deseleziona
     }
 
     _onPointerLeave() {
-      if (this.hoverKey !== null) { this.hoverKey = null; this.requestRender(); }
+      if (this.hoverKey !== null || this.hoverAnomaly !== null) { this.hoverKey = null; this.hoverAnomaly = null; this.requestRender(); }
       if (this._tooltip) this._tooltip.style.display = 'none';
       this.canvas.style.cursor = 'grab';
     }
@@ -399,7 +453,9 @@
     _onDblClick(e) {
       e.preventDefault();
       const p = this._localPos(e);
-      const key = this.pickBody(p.x, p.y);
+      const h = this._pickAt(p.x, p.y);
+      if (h && h.type === 'anomaly') { this.selectAnomaly(h.idx); return; }
+      const key = h ? h.key : null;
       if (key) {
         if (this.onActivateBody) { this.selectBody(key, { reframe: false }); this.onActivateBody(key); }
         else this._frameBody(key);
@@ -509,6 +565,7 @@
 
     /* ---- API pubbliche ---- */
     selectBody(key, opts) {
+      if (key !== null || this.selectedAnomaly !== null) this.selectedAnomaly = null;
       if (key === this.selectedKey) { this.requestRender(); return; }
       this.selectedKey = key;
       this.requestRender();
@@ -575,6 +632,8 @@
       const ctx = this.ctx;
       if (!ctx) return;
       this._chipHits = [];
+      this._labels.length = 0;
+      this._obstacles.length = 0;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.clearRect(0, 0, this.cssW, this.cssH);
 
@@ -590,6 +649,8 @@
       if (this.revealed()) this._drawAnomalyMarkers(ctx);
       this._drawFleets(ctx);
       this._drawAiFleets(ctx);
+      this._layoutLabels(ctx);
+      this._placeAnomalyCard();
       this._drawFx(ctx);
     }
 
@@ -949,20 +1010,18 @@
            composizione — considera l'altezza dell'elenco. */
         this._fleetHit[this._fleetHit.length - 1].r =
           Math.max(cell, (box.h || cell) / 2, (box.w || cell) / 2);
-        /* etichetta nome, centrata SOTTO la composizione (con stroke per
-           leggibilità su nebulose/polvere). */
-        ctx.save();
-        ctx.font = '600 ' + fontPx + 'px "JetBrains Mono", ui-monospace, monospace';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, fontPx / 4);
-        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        const lbl = (f.name || '').slice(0, 18);
-        /* sotto l'elenco verticale: usa l'altezza reale della composizione. */
-        const ly = my + (box.h || cell) / 2 + 3;
-        ctx.strokeText(lbl, mx, ly);
-        ctx.fillStyle = 'rgba(222,236,255,0.96)';
-        ctx.fillText(lbl, mx, ly);
-        ctx.restore();
+        /* etichetta nome, di norma centrata SOTTO la composizione (con
+           stroke per leggibilità su nebulose/polvere); piazzata a fine frame
+           insieme alle altre per evitare sovrapposizioni. */
+        const own = 'f:' + f.id;
+        const bw = (box.w || cell) / 2, bh = (box.h || cell) / 2;
+        this._addObstacle(mx, my, bw, bh, own);
+        this._queueLabel({
+          text: (f.name || '').slice(0, 18), x: mx, y: my, hw: bw, hh: bh, gap: 3, size: fontPx,
+          font: '600 ' + fontPx + 'px "JetBrains Mono", ui-monospace, monospace',
+          fill: 'rgba(222,236,255,0.96)', style: 'stroke', strokeW: Math.max(2, fontPx / 4),
+          prio: 3, own: own, hit: null, active: false
+        });
       }
     }
 
@@ -1041,14 +1100,16 @@
         /* Solo l'identificazione, niente missione/ETA (coerente con la mappa). */
         let lbl = (root.ORION.aifleet && root.ORION.aifleet.nameLabel) ? root.ORION.aifleet.nameLabel(game, af) : 'Contatto';
         if (lbl.length > 20) lbl = lbl.slice(0, 19) + '…';
-        ctx.font = '600 ' + fontPx + 'px "JetBrains Mono", ui-monospace, monospace';
-        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, fontPx / 4);
-        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-        ctx.strokeText(lbl, mx + r + 5, my);
-        ctx.fillStyle = color;
-        ctx.fillText(lbl, mx + r + 5, my);
         ctx.restore();
+        const own = 'af:' + af.id;
+        const hr = this._aiFleetHit[this._aiFleetHit.length - 1].r || r;
+        this._addObstacle(mx, my, hr, hr, own);
+        this._queueLabel({
+          text: lbl, x: mx, y: my, hw: r, hh: r, gap: 5, size: fontPx, prefer: 'right',
+          font: '600 ' + fontPx + 'px "JetBrains Mono", ui-monospace, monospace',
+          fill: color, style: 'stroke', strokeW: Math.max(2, fontPx / 4), alpha: known ? null : 0.78,
+          prio: 3, own: own, hit: null, active: false
+        });
       }
     }
 
@@ -1150,6 +1211,7 @@
 
     _drawStar(ctx, x, y, r, color) {
       r = Math.max(r, 6);
+      this._addObstacle(x, y, r, r, 'star');
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       // corona
@@ -1227,9 +1289,13 @@
       else if (isHover) this._ring(ctx, p, r + 5, 'rgba(216,226,255,0.85)', 1.4);
 
       this._drawOwnerChip(ctx, p, r, body);
+      const own = 'b:' + body.key;
+      this._addObstacle(p.x, p.y, r + 1, r + 1, own);
 
       if (r > 3.5 || isSel || isHover || body.homeWorld) {
-        this._label(ctx, p, body.name, r, isSel || isHover || body.homeWorld);
+        /* Priorità (fix UI 2026-12): pianeta > anomalia > luna > cintura. */
+        this._label(ctx, p, body.name, r, isSel || isHover || body.homeWorld,
+          { prio: body.parentKey ? 4 : 1, own: own, hit: { type: 'body', key: body.key }, active: isSel || isHover });
       }
     }
 
@@ -1449,7 +1515,8 @@
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(star.x, star.y, ringR + halfW, 0, Math.PI * 2); ctx.stroke();
         ctx.beginPath(); ctx.arc(star.x, star.y, ringR - halfW, 0, Math.PI * 2); ctx.stroke();
-        if (reveal) this._label(ctx, { x: star.x, y: star.y - ringR }, body.name, 4, true);
+        if (reveal) this._label(ctx, { x: star.x, y: star.y - ringR }, body.name, 4, true,
+          { prio: 5, own: 'b:' + body.key, hit: { type: 'body', key: body.key }, active: true });
       }
     }
 
@@ -1488,8 +1555,7 @@
       const A = this.system.anomalies;
       for (let i = 0; i < A.length; i++) {
         const an = A[i];
-        const w = { x: Math.cos(an.angle) * an.orbit, y: Math.sin(an.angle) * an.orbit };
-        const p = this.worldToScreen(w.x, w.y);
+        const p = this._anomalyScreen(an);
         const col = an.kind === 'reliquie' ? '#ffca55' : an.kind === 'nebulosa' ? '#b79bff' : '#9aa6cc';
         // glifo a rombo
         ctx.save();
@@ -1499,12 +1565,18 @@
         ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 3;
         ctx.strokeRect(-5, -5, 10, 10);
         ctx.restore();
-        ctx.font = Math.round(10 * this._labelMul()) + 'px "JetBrains Mono", ui-monospace, monospace';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        ctx.fillStyle = hexA(col, 0.85);
-        ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 3;
-        ctx.fillText(an.label, p.x, p.y + 9);
-        ctx.shadowBlur = 0;
+        const isSel = i === this.selectedAnomaly, isHover = i === this.hoverAnomaly;
+        if (isSel) this._reticle(ctx, p, 11, '#ff9d3c');
+        else if (isHover) this._ring(ctx, p, 10, 'rgba(216,226,255,0.85)', 1.4);
+        const own = 'an:' + i;
+        this._addObstacle(p.x, p.y, 7, 7, own);
+        const fs = Math.round(10 * this._labelMul());
+        this._queueLabel({
+          text: an.label, x: p.x, y: p.y, hw: 5, hh: 5, gap: 4, size: fs,
+          font: (isSel || isHover ? '600 ' : '') + fs + 'px "JetBrains Mono", ui-monospace, monospace',
+          fill: hexA(col, isSel || isHover ? 1 : 0.85), style: 'shadow',
+          prio: 2, own: own, hit: { type: 'anomaly', idx: i }, active: isSel || isHover
+        });
       }
     }
 
@@ -1526,14 +1598,159 @@
       const base = this.fitScale || 1;
       return clamp(this.scale / base, 1, 2);
     }
-    _label(ctx, p, text, r, strong) {
+    _label(ctx, p, text, r, strong, o) {
       const fs = Math.round(11 * this._labelMul());
-      ctx.font = (strong ? '600 ' : '') + fs + 'px "JetBrains Mono", ui-monospace, monospace';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.fillStyle = strong ? 'rgba(216,226,255,0.95)' : 'rgba(154,166,204,0.78)';
-      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 3;
-      ctx.fillText(text, p.x, p.y + r + 4);
-      ctx.shadowBlur = 0;
+      o = o || {};
+      this._queueLabel({
+        text: text, x: p.x, y: p.y, hw: r, hh: r, gap: 4, size: fs,
+        font: (strong ? '600 ' : '') + fs + 'px "JetBrains Mono", ui-monospace, monospace',
+        fill: strong ? 'rgba(216,226,255,0.95)' : 'rgba(154,166,204,0.78)', style: 'shadow',
+        prio: o.prio || 1, own: o.own || null, hit: o.hit || null, active: !!o.active
+      });
+    }
+
+    /* ---- Etichette senza sovrapposizioni (fix UI 2026-12) ----------------
+       I disegnatori accodano le etichette (_queueLabel) e registrano gli
+       ingombri degli oggetti (_addObstacle); a fine frame _layoutLabels le
+       piazza in ordine di priorità: attive (selezione/hover) prima, poi
+       pianeta 1 > anomalia 2 > flotta 3 > luna 4 > cintura 5. Per ciascuna
+       prova sotto (posizione storica), sopra, lati, diagonali; poi le stesse
+       direzioni più distanti con un tratto guida. Se non c'è posto: pianeti,
+       anomalie, flotte ed etichette attive restano nella posizione storica;
+       lune e cinture si nascondono (riappaiono avvicinando lo zoom o al
+       passaggio del puntatore). Costo: O(n²) su poche decine di etichette. */
+    _queueLabel(L) { this._labels.push(L); }
+    _addObstacle(x, y, hw, hh, own) {
+      if (x + hw < 0 || x - hw > this.cssW || y + hh < 0 || y - hh > this.cssH) return;
+      this._obstacles.push({ x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh, own: own });
+    }
+    _textW(ctx, font, text) {
+      const k = font + '|' + text;
+      let w = this._lwCache.get(k);
+      if (w === undefined) {
+        ctx.font = font;
+        w = ctx.measureText(text).width;
+        if (this._lwCache.size > 600) this._lwCache.clear();
+        this._lwCache.set(k, w);
+      }
+      return w;
+    }
+    _layoutLabels(ctx) {
+      const Ls = this._labels;
+      const stats = { placed: 0, moved: 0, hidden: 0 };
+      this._labelHits = [];
+      if (!Ls.length) { this.labelStats = stats; return; }
+      for (let i = 0; i < Ls.length; i++) Ls[i].ord = i;
+      Ls.sort(function (a, b) {
+        return ((a.active ? 0 : a.prio) - (b.active ? 0 : b.prio)) || (a.ord - b.ord);
+      });
+      const placed = [];
+      const obs = this._obstacles;
+      const W = this.cssW, H = this.cssH;
+      const free = function (x0, y0, x1, y1, own) {
+        if (x0 < 2 || y0 < 2 || x1 > W - 2 || y1 > H - 2) return false;
+        for (let i = 0; i < placed.length; i++) {
+          const q = placed[i];
+          if (x0 < q.x1 && q.x0 < x1 && y0 < q.y1 && q.y0 < y1) return false;
+        }
+        for (let i = 0; i < obs.length; i++) {
+          const q = obs[i];
+          if (q.own === own && own) continue;
+          if (x0 < q.x1 && q.x0 < x1 && y0 < q.y1 && q.y0 < y1) return false;
+        }
+        return true;
+      };
+      for (let i = 0; i < Ls.length; i++) {
+        const L = Ls[i];
+        const w = this._textW(ctx, L.font, L.text), h = L.size + 2;
+        const g = L.gap, hw = L.hw, hh = L.hh;
+        /* [x0, y0] dell'angolo alto-sinistro per ogni candidato. */
+        const cands = [];
+        const ring = (e) => {
+          const below = [L.x - w / 2, L.y + hh + g + e];
+          const above = [L.x - w / 2, L.y - hh - g - h - e];
+          const right = [L.x + hw + g + e, L.y - h / 2];
+          const left = [L.x - hw - g - w - e, L.y - h / 2];
+          if (L.prefer === 'right') cands.push(right, left, below, above);
+          else cands.push(below, above, right, left);
+          const d = e * 0.7;
+          cands.push([L.x + hw + d, L.y + hh + d], [L.x - hw - w - d, L.y + hh + d],
+                     [L.x + hw + d, L.y - hh - h - d], [L.x - hw - w - d, L.y - hh - h - d]);
+        };
+        ring(0);
+        const nNear = cands.length;
+        ring(14);
+        let pick = -1;
+        for (let c = 0; c < cands.length; c++) {
+          const q = cands[c];
+          if (free(q[0], q[1], q[0] + w, q[1] + h, L.own)) { pick = c; break; }
+        }
+        if (pick < 0) {
+          if (L.prio >= 4 && !L.active) { stats.hidden++; continue; }
+          pick = 0;                                   // posizione storica
+        }
+        const q = cands[pick];
+        const x0 = q[0], y0 = q[1];
+        placed.push({ x0: x0, y0: y0, x1: x0 + w, y1: y0 + h });
+        stats.placed++;
+        if (pick > 0) stats.moved++;
+        if (L.hit) this._labelHits.push({ x0: x0, y0: y0, x1: x0 + w, y1: y0 + h, hit: L.hit });
+        ctx.save();
+        if (L.alpha != null) ctx.globalAlpha = L.alpha;
+        if (pick >= nNear) {
+          /* tratto guida dal bordo dell'oggetto al punto più vicino del testo */
+          const tx = clamp(L.x, x0, x0 + w), ty = clamp(L.y, y0, y0 + h);
+          const dx = tx - L.x, dy = ty - L.y, dl = Math.hypot(dx, dy) || 1;
+          const rr = Math.max(hw, hh) + 2;
+          ctx.strokeStyle = 'rgba(154,166,204,0.45)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(L.x + dx / dl * rr, L.y + dy / dl * rr); ctx.lineTo(tx, ty); ctx.stroke();
+        }
+        ctx.font = L.font;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        if (L.style === 'stroke') {
+          ctx.lineJoin = 'round'; ctx.lineWidth = L.strokeW || 2;
+          ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+          ctx.strokeText(L.text, x0, y0 + 1);
+        } else {
+          ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 3;
+        }
+        ctx.fillStyle = L.fill;
+        ctx.fillText(L.text, x0, y0 + 1);
+        ctx.restore();
+      }
+      this.labelStats = stats;
+    }
+
+    /* Scheda dell'anomalia selezionata, ancorata a destra del marker (a
+       sinistra se non c'è spazio), sempre dentro la vista. */
+    _placeAnomalyCard() {
+      const card = this._anCard;
+      if (!card) return;
+      const A = (this.system && this.system.anomalies) || [];
+      const an = this.revealed() && this.selectedAnomaly != null ? A[this.selectedAnomaly] : null;
+      if (!an) { if (card.style.display !== 'none') card.style.display = 'none'; card._for = null; return; }
+      if (card._for !== an) {
+        const esc = root.ORION.util && root.ORION.util.escapeHtml ? root.ORION.util.escapeHtml : function (t) { return t; };
+        card.innerHTML = '<strong>' + esc(an.label) + '</strong>' +
+          '<span class="sysview-tooltip__desc">' + esc(an.desc) + '</span>' +
+          '<span class="sysview-tooltip__hint">Ricognizione: tab Esplorazione della colonia.</span>';
+        card._for = an;
+      }
+      card.style.display = '';
+      const p = this._anomalyScreen(an);
+      /* Non coprire l'etichetta dell'anomalia: ingombro marker ∪ etichetta. */
+      let x0 = p.x - 8, x1 = p.x + 8;
+      for (let i = 0; i < this._labelHits.length; i++) {
+        const h = this._labelHits[i];
+        if (h.hit.type === 'anomaly' && h.hit.idx === this.selectedAnomaly) { x0 = Math.min(x0, h.x0); x1 = Math.max(x1, h.x1); }
+      }
+      let tx = x1 + 10, ty = p.y - 14;
+      if (tx + card.offsetWidth > this.cssW - 8) tx = x0 - card.offsetWidth - 10;
+      if (tx < 4) tx = 4;
+      if (ty + card.offsetHeight > this.cssH - 8) ty = this.cssH - card.offsetHeight - 8;
+      if (ty < 4) ty = 4;
+      card.style.left = tx + 'px';
+      card.style.top = ty + 'px';
     }
   }
 
