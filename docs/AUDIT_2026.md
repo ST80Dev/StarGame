@@ -207,6 +207,10 @@ si aggancia in riga nella fascia libera in alto; larghezza max in % del viewport
 collisioni. Screenshot prima/dopo in `docs/fix-overlap/`. A 1024×768 il centro è largo 264 px: la plancia colonia
 lì resta illeggibile (layout tablet, rimandato).
 
+Fix popup flotta (2026-12-15): `.fleet-info-popup--fleet` (tue flotte + contatti IA) in rem dalla scala §2/§3: etichette
+9,3→12,2 px, valori 11,3→14,1, bottoni 10,0→13,1, icone navi 13→18; riquadro 260→320 px; posizione dalla misura reale
+(non più stima fissa), sempre in vista a 1920×1080 e 1024×768. Il popup Fenomeni resta invariato. Screenshot in `docs/fix-ui/`.
+
 ## 7c. Viaggi e incidenti (2026-11-21)
 
 Simulazione su 1130 destinazioni (20 partite) + 160 viaggi reali: un incidente è quasi sempre lieve

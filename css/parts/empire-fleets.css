@@ -1522,6 +1522,39 @@
   flex: 1 1 auto;
 }
 
+/* Popup flotte (tue + contatti IA): scala più leggibile (richiesta utente
+   2026-12). Valori in rem dalla scala UI_GUIDE §2/§3, non più em annidati
+   (che portavano le etichette a ~9px, sotto il floor 0.70rem). Il popup
+   dei Fenomeni riusa .fleet-info-popup senza modificatore e resta com'è. */
+.fleet-info-popup--fleet {
+  width: 320px;
+  max-height: min(460px, calc(100vh - 24px));
+  padding: 11px 14px;
+  font-size: 0.88rem;
+}
+.fleet-info-popup--fleet .fleet-info-popup__head { margin-bottom: 8px; padding-bottom: 8px; }
+.fleet-info-popup--fleet .fleet-info-popup__name { font-size: 1rem; }
+.fleet-info-popup--fleet .fleet-info-popup__name .ui-icon { font-size: 1.05rem; }
+.fleet-info-popup--fleet .fleet-info-popup__head .btn .ui-icon { font-size: 0.95rem; }
+.fleet-info-popup--fleet .fleet-info-popup__meta { gap: 5px; margin-bottom: 10px; font-size: 0.88rem; }
+.fleet-info-popup--fleet .fleet-info-popup__meta > div { grid-template-columns: 92px 1fr; gap: 8px; }
+.fleet-info-popup--fleet .fleet-info-popup__meta dt { font-size: 0.76rem; }
+.fleet-info-popup--fleet .fleet-info-popup__ships { gap: 5px 10px; }
+.fleet-info-popup--fleet .fleet-info-ship { gap: 3px; }
+.fleet-info-popup--fleet .fleet-info-ship .ui-icon { font-size: 1.1rem; }
+.fleet-info-popup--fleet .fleet-info-ship__glyph { font-size: 1rem; }
+.fleet-info-popup--fleet .fleet-info-ship__n { font-size: 0.82rem; }
+.fleet-info-popup--fleet .fleet-info-fp .ship-stat__ico,
+.fleet-info-popup--fleet .fleet-info-fp__sub .ship-stat__ico { width: 0.95rem; height: 0.95rem; }
+.fleet-info-popup--fleet .fleet-info-fp__sub { font-size: 0.8rem; }
+.fleet-info-popup--fleet .fleet-info-popup__actions { gap: 6px; margin-top: 6px; }
+.fleet-info-popup--fleet .fleet-info-popup__actions .btn { font-size: 0.82rem; padding: 6px 10px; gap: 5px; }
+.fleet-info-popup--fleet .fleet-info-popup__actions .btn .ui-icon { font-size: 0.95rem; }
+.fleet-info-popup--fleet .fleet-info-popup__row { font-size: 0.82rem; margin-bottom: 10px; }
+.fleet-info-popup--fleet .fleet-info-popup__hint { font-size: 0.78rem; }
+.fleet-info-popup--fleet .fleet-info-popup__contact-head { font-size: 0.88rem; }
+.fleet-info-popup--fleet .fleet-info-popup__contact-sub { font-size: 0.76rem; }
+
 .fleet-manage-table {
   width: 100%;
   border-collapse: collapse;

@@ -16260,6 +16260,22 @@ function openGarrisonPicker(sysId, bodyKey) {
    in transito, e bottoni di azione (Wizard / Imposta rotta dal canvas /
    Chiudi). Il popup chiude su click esterno o Esc.
    ===================================================================== */
+/* Ancora un popup flotta vicino al punto cliccato usando la misura reale
+   (non più una stima fissa: il riquadro è più grande e varia col contenuto).
+   Prova a destra del punto, se sfora va a sinistra; resta sempre in vista. */
+function placeFleetPopup(node, screenX, screenY) {
+  const margin = 12;
+  const w = node.offsetWidth, h = node.offsetHeight;   /* offset*: ignora lo scale dell'animazione */
+  let x = screenX + 16;
+  let y = screenY - 16;
+  if (x + w > window.innerWidth - margin) x = screenX - w - 16;
+  if (x < margin) x = margin;
+  if (y + h > window.innerHeight - margin) y = window.innerHeight - h - margin;
+  if (y < margin) y = margin;
+  node.style.left = x + 'px';
+  node.style.top = y + 'px';
+}
+
 function openFleetInfoPopup(fleetId, screenX, screenY) {
   const g = ORION.game;
   if (!g) return;
@@ -16273,7 +16289,7 @@ function openFleetInfoPopup(fleetId, screenX, screenY) {
     ORION.map.setHighlightedFleet(fleetId);
   }
   const node = document.createElement('div');
-  node.className = 'fleet-info-popup';
+  node.className = 'fleet-info-popup fleet-info-popup--fleet';
   node.id = 'fleet-info-popup';
   node.setAttribute('role', 'dialog');
   node.setAttribute('aria-label', 'Informazioni flotta ' + fleet.name);
@@ -16339,18 +16355,7 @@ function openFleetInfoPopup(fleetId, screenX, screenY) {
     '</div>';
 
   document.body.appendChild(node);
-  /* Posizionamento: prova a destra del punto, ma se sfora vai a sinistra. */
-  const margin = 12;
-  const rectW = 260;       /* stima */
-  const rectH = 220;       /* stima */
-  let x = screenX + 16;
-  let y = screenY - 16;
-  if (x + rectW > window.innerWidth - margin) x = screenX - rectW - 16;
-  if (x < margin) x = margin;
-  if (y + rectH > window.innerHeight - margin) y = window.innerHeight - rectH - margin;
-  if (y < margin) y = margin;
-  node.style.left = x + 'px';
-  node.style.top = y + 'px';
+  placeFleetPopup(node, screenX, screenY);
 
   /* Handlers */
   node.querySelector('[data-action="fleet-info-close"]').addEventListener('click', closeFleetInfoPopup);
@@ -16434,7 +16439,7 @@ function openAiFleetPopup(aiFleetId, screenX, screenY) {
   const fleets = (g.fleets || []).filter(function (f) { return f && f.ships && f.ships.length; });
 
   const node = document.createElement('div');
-  node.className = 'fleet-info-popup';
+  node.className = 'fleet-info-popup fleet-info-popup--fleet';
   node.id = 'ai-fleet-popup';
   node.setAttribute('role', 'dialog');
   node.setAttribute('aria-label', 'Contatto ' + label);
@@ -16468,15 +16473,7 @@ function openAiFleetPopup(aiFleetId, screenX, screenY) {
   node.innerHTML = body;
   document.body.appendChild(node);
 
-  /* Posizionamento (come openFleetInfoPopup). */
-  const margin = 12, rectW = 270, rectH = 230;
-  let x = (screenX || 0) + 16, y = (screenY || 0) - 16;
-  if (x + rectW > window.innerWidth - margin) x = (screenX || 0) - rectW - 16;
-  if (x < margin) x = margin;
-  if (y + rectH > window.innerHeight - margin) y = window.innerHeight - rectH - margin;
-  if (y < margin) y = margin;
-  node.style.left = x + 'px';
-  node.style.top = y + 'px';
+  placeFleetPopup(node, screenX || 0, screenY || 0);
 
   node.querySelector('[data-action="ai-close"]').addEventListener('click', closeAiFleetPopup);
   if (fleets.length) {
@@ -16507,7 +16504,7 @@ function openFollowContactChooser(fleetId) {
   if (!fleet) { showToast('Flotta non trovata'); return; }
 
   const node = document.createElement('div');
-  node.className = 'fleet-info-popup';
+  node.className = 'fleet-info-popup fleet-info-popup--fleet';
   node.id = 'ai-fleet-popup';
   node.setAttribute('role', 'dialog');
   node.setAttribute('aria-label', 'Contatti rilevati');
@@ -16534,8 +16531,8 @@ function openFollowContactChooser(fleetId) {
     '</header>' + rows;
 
   document.body.appendChild(node);
-  node.style.left = Math.max(12, (window.innerWidth - 280) / 2) + 'px';
-  node.style.top = Math.max(12, (window.innerHeight - 320) / 2) + 'px';
+  node.style.left = Math.max(12, (window.innerWidth - node.offsetWidth) / 2) + 'px';
+  node.style.top = Math.max(12, (window.innerHeight - node.offsetHeight) / 2) + 'px';
 
   node.querySelector('[data-action="ai-close"]').addEventListener('click', closeAiFleetPopup);
   node.querySelectorAll('.fleet-info-popup__contact').forEach(function (row) {
