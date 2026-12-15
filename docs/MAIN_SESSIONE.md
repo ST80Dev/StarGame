@@ -35,20 +35,23 @@ niente complimenti, le verità scomode per prime.
 
 - **A. Fase 4 · pilota planet-view (shader):** ✅ mergiato (PR #364): `openPlanet` 74–102 ms → 5–8 ms,
   golden invariato, ripiego CPU verificato. Misure in `docs/AUDIT_2026.md` §7d.
-- **A2. Vista pianeta fluida e leggera:** 🔶 PR aperta su `claude/fase4-a2-planet-smooth` (da rivedere):
-  rumore 3D sul guscio (niente girandola/giuntura), shader più corto, bake CPU = GPU pixel per pixel,
-  zoom senza ridisegni durante il gesto, nessun long task all'avvio, **PixiJS tolto dal percorso del
-  pianeta** (WebGL2 diretto, chunk 53 → 5 kB gzip). Misure in `docs/AUDIT_2026.md` §7e.
-  Da decidere al passo C: PixiJS resta in `package.json` ma oggi non è importato da nessuno.
+- **A2. Vista pianeta fluida e leggera:** ✅ mergiato (PR #366): rumore 3D sul guscio, bake CPU = GPU,
+  zoom senza ridisegni durante il gesto, nessun long task all'avvio, PixiJS tolto dal percorso del pianeta
+  (WebGL2 diretto). Misure in `docs/AUDIT_2026.md` §7e. Da decidere al passo C: PixiJS resta in
+  `package.json` ma oggi non è importato da nessuno.
+- **Fix UI:** ✅ mergiati (PR #367–#370): sovrapposizioni mappa, popup flotta, vista sistema, Cantieri & Squadre
+  (`docs/AUDIT_2026.md` §7b).
 - **B. Layout tablet:** barre laterali richiudibili. **Rimandato per scelta dell'utente.**
-- **C. Fase 4 · mappa galassia in PixiJS** (etichette delle regioni sovrapposte,
+- **C. Fase 4 · mappa galassia** — 🔶 in corso (sessione figlia sulla mappa, `js/galaxy-map.js`): (etichette delle regioni sovrapposte,
   colori troppo saturi), poi system-view. Dopo A2 valutare prima se basta WebGL2
   diretto/Canvas ottimizzato (vedi §7e: per un solo shader PixiJS costava ~118 kB gzip
   e ~55–85 ms di init).
-- **D. Arretrati Fase 2:** scomporre `main.js` e `time.js` (debito principale, blocca la
-  Fase 5); cronaca come dati `{kind,data}` invece di HTML; altre azioni in
-  `js/commands.js`; unificare canPay/pay; un unico punto d'accesso per
-  disposizione/relazione.
+- **D. Arretrati Fase 2:**
+  - **D1** 🔶 in corso (PR su `claude/d1-sim-semplificazione`): `time.js` scomposto, `canPay/pay` unico
+    (`js/stock.js`), façade disposizione/relazione (`js/relations.js`). Dettagli in AUDIT §7b.
+  - **D2** (da fare): scomporre `main.js` (debito principale, blocca la Fase 5), togliere gli alias
+    `ORION.time.*` e il `canPay` locale di main.js, cronaca come dati `{kind,data}` invece di HTML,
+    altre azioni in `js/commands.js`.
 - **E. Fase 5:** pannelli in Preact (solo dopo la scomposizione di `main.js`).
 - **F. M20, bilanciamento** (cambia il gameplay: sempre con approvazione dell'utente e una
   simulazione prima): incidenti di viaggio opzione C (AUDIT §7c), forza IA
