@@ -3,7 +3,7 @@
    M02 — Mappa galattica su Canvas (vista galassia)
    ===================================================================== */
 .galaxy-root { position: absolute; inset: 0; }
-.galaxy-holder { position: absolute; inset: 0; }
+.galaxy-holder { position: absolute; inset: 0 0 var(--map-hint-h) 0; }
 .galaxy-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .galaxy-canvas:active { cursor: grabbing; }
 
@@ -112,18 +112,27 @@
   padding: 5px 9px;
 }
 
+/* Fascia d'aiuto: striscia propria in fondo alla mappa, gemella della
+   breadcrumb in alto (.viewport__crumbs). Prima era una pillola sospesa sopra
+   la scena e finiva sotto i riquadri della plancia colonia: ora canvas, plance
+   e action bar terminano sopra di lei (--map-hint-h). Testo lungo → ellissi,
+   testo intero nel title. */
 .galaxy-hint {
   position: absolute;
-  bottom: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 12px;
+  left: 0; right: 0; bottom: 0;
+  height: var(--map-hint-h);
+  line-height: var(--map-hint-h);
+  padding: 0 12px;
+  z-index: 4;
   font-size: 0.70rem;
   color: var(--c-text-faint);
-  background: rgb(var(--c-surface-rgb) / 0.55);
-  border-radius: 999px;
-  pointer-events: none;
+  text-align: center;
+  background: rgb(var(--c-surface-rgb) / 0.6);
+  border-top: 1px solid var(--c-border-soft);
+  backdrop-filter: blur(4px);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .galaxy-hint kbd {
   display: inline-block;
@@ -450,7 +459,7 @@
 /* =====================================================================
    M03 — Vista interna del sistema stellare
    ===================================================================== */
-.system-holder { position: absolute; inset: 0; z-index: 1; }
+.system-holder { position: absolute; inset: 0 0 var(--map-hint-h) 0; z-index: 1; }
 .system-holder[hidden] { display: none; }
 .system-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .system-canvas:active { cursor: grabbing; }
@@ -564,7 +573,7 @@
 /* =====================================================================
    M04 — Vista Pianeta (layer Canvas + scheda tabella)
    ===================================================================== */
-.planet-holder { position: absolute; inset: 0; z-index: 2; }
+.planet-holder { position: absolute; inset: 0 0 var(--map-hint-h) 0; z-index: 2; }
 .planet-holder[hidden] { display: none; }
 .planet-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .planet-canvas:active { cursor: grabbing; }

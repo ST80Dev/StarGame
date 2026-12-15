@@ -201,6 +201,12 @@ Rimandato (motivo): cronaca come `{kind,data}` (tocca ~870 righe di formattazion
 `legDuration` unico (cambia le probabilità d'incidente reali: decisione di gameplay) · `canPay/pay` unico (6 varianti
 con semantiche diverse di clamp) · façade unica reputazione/ICG/disposizione · scomposizione `main.js`/`time.js`.
 
+Fix sovrapposizioni mappa (2026-12-15): la riga d'aiuto `.galaxy-hint` è una fascia propria in fondo alla mappa
+(`--map-hint-h`, canvas e plance finiscono sopra); la action bar sta sopra la fascia e, con la plancia colonia aperta,
+si aggancia in riga nella fascia libera in alto; larghezza max in % del viewport (non `vw`). Lo smoke verifica le
+collisioni. Screenshot prima/dopo in `docs/fix-overlap/`. A 1024×768 il centro è largo 264 px: la plancia colonia
+lì resta illeggibile (layout tablet, rimandato).
+
 ## 7c. Viaggi e incidenti (2026-11-21)
 
 Simulazione su 1130 destinazioni (20 partite) + 160 viaggi reali: un incidente è quasi sempre lieve

@@ -280,6 +280,9 @@
    ===================================================================== */
 .viewport {
   position: relative;
+  /* Altezza della fascia d'aiuto in fondo alla mappa (.galaxy-hint): le viste
+     della mappa e la action bar finiscono sopra, niente sovrapposizioni. */
+  --map-hint-h: 22px;
   border: 2px solid var(--c-border-strong);
   border-radius: var(--radius);
   background:

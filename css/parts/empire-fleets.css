@@ -7,7 +7,7 @@
    ===================================================================== */
 .empire-deck {
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--map-hint-h) 0;   /* finisce sopra la fascia d'aiuto */
   z-index: 3;
   padding: 52px 12px 16px;       /* top per non incappare nella breadcrumb */
   display: flex;

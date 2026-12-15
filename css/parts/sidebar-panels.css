@@ -660,8 +660,10 @@
      quasi tutta l'altezza dello stage (poi scrolla). */
   bottom: 12px; left: 12px; right: auto;
   width: fit-content;
-  max-width: min(320px, calc(100vw - 24px));
-  max-height: calc(100% - 24px);
+  /* % = larghezza del viewport centrale, non della finestra: a 1024px il
+     centro è stretto e 100vw faceva uscire il riquadro dal bordo. */
+  max-width: min(320px, calc(100% - 24px));
+  max-height: calc(100% - 28px - 24px);   /* 28px = breadcrumb */
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -676,6 +678,33 @@
   box-shadow: var(--shadow-panel);
 }
 .viewport__actionbar[hidden] { display: none; }
+/* Con la mappa a schermo la action bar sta sopra la fascia d'aiuto. */
+.viewport:has(.galaxy-hint) .viewport__actionbar {
+  bottom: calc(var(--map-hint-h) + 12px);
+  max-height: calc(100% - 28px - var(--map-hint-h) - 24px);
+}
+/* Vista pianeta con plancia colonia: la plancia occupa angoli e fondo dello
+   stage, quindi la action bar si aggancia nella fascia libera in alto (sotto la
+   breadcrumb, sopra le card) e diventa una riga orizzontale. Se i bottoni non
+   ci stanno (centro stretto) la riga scorre in orizzontale. */
+.viewport:has(.colony-deck:not([hidden])) .viewport__actionbar {
+  top: calc(28px + 8px);
+  bottom: auto;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  max-height: none;
+  flex-direction: row;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 6px;
+}
+.viewport:has(.colony-deck:not([hidden])) .actionbar__buttons { flex-direction: row; }
+.viewport:has(.colony-deck:not([hidden])) .actionbar__btn {
+  padding: 4px 10px;
+  white-space: nowrap;
+  flex: none;
+}
 .actionbar__buttons {
   /* Riquadro stretto (feedback 2026-07): i pulsanti si impilano in
      colonna a tutta larghezza invece di andare a capo in griglia. */

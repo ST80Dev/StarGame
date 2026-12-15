@@ -966,7 +966,7 @@ function renderGalaxyView(stage) {
       '<button class="empire-deck-toggle" data-empire-toggle type="button" hidden aria-label="Mostra/nascondi Dashboard Impero"></button>' +
       /* Breadcrumb spostata nella striscia persistente .viewport__crumbs
          (decisione utente 2026-06-20): la mappa la popola via [data-breadcrumb]. */
-      '<div class="galaxy-hint">Trascina · zoom rotella/pinch · <kbd>Shift</kbd>+trascina = ruota libera · <kbd>Alt</kbd>+trascina = roll · pinch a 2 dita ruota su touch</div>' +
+      '<div class="galaxy-hint" title="Trascina · zoom rotella/pinch · Shift+trascina = ruota libera · Alt+trascina = roll · pinch a 2 dita ruota su touch">Trascina · zoom rotella/pinch · <kbd>Shift</kbd>+trascina = ruota libera · <kbd>Alt</kbd>+trascina = roll · pinch a 2 dita ruota su touch</div>' +
     '</div>';
 
   const holder = stage.querySelector('.galaxy-holder');
@@ -1843,7 +1843,8 @@ function mountColonyDeck(planet, colony, body) {
      esiste, resize() misura la sua altezza e adatta fitR/cy della sfera
      in modo che non venga sopraffatta dalle card (M07.2 iter 3). */
   if (ORION.planetView && ORION.planetView.resize) {
-    requestAnimationFrame(function () { ORION.planetView.resize(); });
+    /* Guardia: se si esce dalla vista prima del frame, planetView è già null. */
+    requestAnimationFrame(function () { if (ORION.planetView) ORION.planetView.resize(); });
   }
 }
 
@@ -17519,6 +17520,9 @@ function setGalaxyHint(mode) {
     el.textContent = 'Trascina · zoom rotella/pinch · click su un oggetto per i dati · doppio click su un corpo per aprirlo · doppio click nel vuoto per uscire';
   else
     el.textContent = 'Trascina · zoom rotella/pinch · Shift+trascina = ruota libera · Alt+trascina = roll · pinch a 2 dita ruota su touch';
+  /* La fascia è stretta su viewport piccoli (testo con ellissi): il title
+     mostra sempre la frase intera. */
+  el.title = el.textContent;
 }
 
 /* Colori per UI (riusano la stessa logica della mappa). */

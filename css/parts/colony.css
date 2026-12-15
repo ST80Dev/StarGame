@@ -1667,10 +1667,12 @@
 
 .colony-deck {
   position: absolute;
-  inset: 0;
+  inset: 0 0 var(--map-hint-h) 0; /* finisce sopra la fascia d'aiuto */
   z-index: 3;              /* sopra planet-canvas (z=2), sotto breadcrumb (z=4) */
   pointer-events: none;    /* il pan/zoom del canvas sotto resta utilizzabile */
-  padding: 56px 10px 18px; /* top maggiore per non incappare nella breadcrumb estesa */
+  /* La fascia in alto (56px) è riservata alla action bar del pianeta,
+     agganciata lì quando la plancia è visibile (sidebar-panels.css). */
+  padding: 56px 10px 8px;
   display: block;
   overflow: hidden;
 }
