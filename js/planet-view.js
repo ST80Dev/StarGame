@@ -8,9 +8,9 @@
 
    Resa (decisione #16, evoluzione di system-view.js):
      - per ogni corpo si BAKERIA una sfera procedurale su offscreen canvas:
-         · noise 3D hash-based (FBM 3 ottave) campionato in coordinate
-           sferiche → texture diversa per ogni pianeta, deterministica
-           dal seed del corpo;
+         · noise 3D hash-based (FBM) campionato sulla posizione 3D del
+           punto sul guscio sferico → texture diversa per ogni pianeta,
+           deterministica dal seed del corpo (passo A2: niente lat/lon);
          · lighting diffuso (N·L) + specular su mari/ghiacciai + leggero
            limb darkening + dettagli per tipo (nuvole, tempeste su
            gassosi, crepe di lava, calotte e creste sul ghiacciato,
@@ -36,44 +36,39 @@
   function smooth(t) { return t * t * (3 - 2 * t); }
 
   /* ------------------------------------------------------------------
-     Noise 3D hash-based. Niente Perlin "vero" (basta value noise), ma
-     deterministico e abbastanza ricco per superfici planetarie.
+     Noise 3D hash-based (value noise). Hash intero a 32 bit ESATTO
+     (Math.imul): identico bit per bit a quello dello shader GLSL
+     (src/gpu/planet-sphere.frag.glsl), così bake CPU e GPU disegnano lo
+     stesso pianeta. Deterministico dal seed del corpo.
      ------------------------------------------------------------------ */
-  function hash3(ix, iy, iz, seed) {
-    let h = ix * 374761393 + iy * 668265263 + iz * 2147483647 ^ seed;
-    h = (h ^ (h >>> 13)) * 1274126177;
-    h = h ^ (h >>> 16);
-    // float in [0,1)
-    return (h >>> 0) / 4294967296;
+  /* hash di un vertice del reticolo: `b` = ix·HX + iy·HY + iz·HZ (mod 2^32),
+     calcolato una volta per cella; i vertici vicini sommano le costanti. */
+  const HX = 374761393, HY = 668265263, HZ = 2147483647;
+  function hashU(b, seed) {
+    let h = b ^ seed;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 8) / 16777216;   // [0,1)
   }
   function vnoise3(x, y, z, seed) {
     const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
-    const fx = x - ix, fy = y - iy, fz = z - iz;
-    const u = smooth(fx), v = smooth(fy), w = smooth(fz);
-    const c000 = hash3(ix,     iy,     iz,     seed);
-    const c100 = hash3(ix + 1, iy,     iz,     seed);
-    const c010 = hash3(ix,     iy + 1, iz,     seed);
-    const c110 = hash3(ix + 1, iy + 1, iz,     seed);
-    const c001 = hash3(ix,     iy,     iz + 1, seed);
-    const c101 = hash3(ix + 1, iy,     iz + 1, seed);
-    const c011 = hash3(ix,     iy + 1, iz + 1, seed);
-    const c111 = hash3(ix + 1, iy + 1, iz + 1, seed);
-    const x00 = lerp(c000, c100, u);
-    const x10 = lerp(c010, c110, u);
-    const x01 = lerp(c001, c101, u);
-    const x11 = lerp(c011, c111, u);
-    const y0  = lerp(x00, x10, v);
-    const y1  = lerp(x01, x11, v);
-    return lerp(y0, y1, w);
+    const u = smooth(x - ix), v = smooth(y - iy), w = smooth(z - iz);
+    const b = (Math.imul(ix, HX) + Math.imul(iy, HY) + Math.imul(iz, HZ)) | 0;
+    const bx = (b + HX) | 0, by = (b + HY) | 0, bxy = (bx + HY) | 0;
+    const x00 = lerp(hashU(b, seed),               hashU(bx, seed), u);
+    const x10 = lerp(hashU(by, seed),              hashU(bxy, seed), u);
+    const x01 = lerp(hashU((b + HZ) | 0, seed),    hashU((bx + HZ) | 0, seed), u);
+    const x11 = lerp(hashU((by + HZ) | 0, seed),   hashU((bxy + HZ) | 0, seed), u);
+    return lerp(lerp(x00, x10, v), lerp(x01, x11, v), w);
   }
   function fbm3(x, y, z, seed, octaves) {
     let amp = 0.5, freq = 1.0, sum = 0, norm = 0;
     for (let o = 0; o < octaves; o++) {
-      sum += amp * vnoise3(x * freq, y * freq, z * freq, seed + o * 131);
+      sum += amp * vnoise3(x * freq, y * freq, z * freq, (seed + o * 131) | 0);
       norm += amp;
       amp *= 0.5; freq *= 2.04;
     }
-    return sum / norm;   // [0,1]
+    return norm > 0 ? sum / norm : 0.5;   // [0,1]
   }
 
   /* Hex → [r,g,b]. */
@@ -90,131 +85,88 @@
   }
 
   /* ------------------------------------------------------------------
-     Campionamento del colore di superficie per tipo. La normale (dx,dy,dz)
-     è già normalizzata; il sample si fa in coordinate sferiche con un
-     piccolo "twist" sull'asse del pianeta (axial tilt deterministico).
-     Restituisce { rgb, kSpec, kRough }:
-       rgb    colore base [r,g,b] 0-255
-       kSpec  coefficiente specular (0=opaco, 1=lucido)
-       kRough perturbazione del normale ("rilievo") 0-1
+     Rumore per tipo (passo A2). Ogni sfera usa al massimo due campi di
+     rumore, A (altezza / turbolenza) e B (dettaglio del tipo), campionati
+     sulla posizione 3D del punto sul guscio sferico (niente lat/lon →
+     niente girandola ai poli né giuntura sul meridiano).
+     [scala x, y, z, ottave, offset x, y, z, seed aggiuntivo]
      ------------------------------------------------------------------ */
-  function sampleSurface(type, nx, ny, nz, seedNum, palette, body) {
-    // twist: ruota l'asse del pianeta di un piccolo tilt
-    const tilt = (body.tilt || 0) % Math.PI;
-    const cs = Math.cos(tilt), sn = Math.sin(tilt);
-    const ty = ny * cs - nz * sn;
-    const tz = ny * sn + nz * cs;
-    const tx = nx;
+  const N_NONE = [0, 0, 0, 0, 0, 0, 0, 0];
+  const N_HEIGHT = [1.0, 1.0, 1.0, 4, 0, 0, 0, 0];
+  const NOISE = {
+    gassoso:    [[1.0, 3.2, 1.0, 2, 0, 0.2, 0, 0], [1.1, 1.1, 1.1, 2, 0, 0, 1.7, 999]],
+    cintura:    [N_NONE, N_NONE],
+    terrestre:  [N_HEIGHT, N_NONE],
+    oceanico:   [N_HEIGHT, N_NONE],
+    desertico:  [N_HEIGHT, [2.4, 2.4, 2.4, 1, 0, 0, 4, 0]],
+    ghiacciato: [N_HEIGHT, [4.8, 4.8, 4.8, 1, 0, 0, 2, 13]],
+    vulcanico:  [N_HEIGHT, [5.6, 5.6, 5.6, 2, 0, 0, 3, 71]],
+    forestale:  [N_HEIGHT, [6.4, 6.4, 6.4, 1, 0, 0, 5, 19]],
+    luna:       [N_HEIGHT, [1.2, 1.2, 1.2, 2, 0, 0, 0.5, 5]]
+  };
+  function noiseAt(qx, qy, qz, N, seed) {
+    if (!N[3]) return 0.5;
+    return fbm3(qx * N[0] + N[4], qy * N[1] + N[5], qz * N[2] + N[6], (seed + N[7]) | 0, N[3]);
+  }
+  const C_DEEP_OCEAN = [0, 8, 32], C_DEEP_SEA = [0, 16, 40];
 
-    const lat = Math.asin(ty);              // -π/2..π/2
-    const lon = Math.atan2(tx, tz);         // -π..π
-    const u = (lon / Math.PI) * 2.5;        // ripetizione orizzontale ~2x
-    const v = (lat / Math.PI) * 2.5;
-
-    if (type === 'gassoso') {
-      const variant = body.variant || 0;
-      const V = GAS_VARIANTS[variant];
-      const base = hexRgb(V.base);
-      const alt = hexRgb(V.alt);
-      const spot = hexRgb(V.spot);
-      // bande orizzontali (in lat) + turbolenza
-      const band = 0.5 + 0.5 * Math.sin(lat * 8 + fbm3(u * 1.2, v * 4.0, 0.2, seedNum, 3) * 2.2);
-      let col = mixRgb(base, alt, band);
-      // grande macchia
-      const blob = fbm3(u * 1.3, v * 1.3, 1.7, seedNum + 999, 3);
-      if (blob > 0.72) col = mixRgb(col, spot, (blob - 0.72) * 3);
-      return { rgb: col, kSpec: 0.05, kRough: 0.05 };
-    }
-
-    if (type === 'cintura') {
-      const rock = hexRgb('#b6a888');
-      return { rgb: rock, kSpec: 0, kRough: 0.2 };
-    }
-
-    // pianeti rocciosi: noise di "altezza" → mare vs. terra
-    const cont = fbm3(u, v, 0.0, seedNum, 4);
-    const detail = fbm3(u * 4.0, v * 4.0, 1.3, seedNum + 51, 3);
-    const h = cont * 0.8 + detail * 0.2;
-
-    const sea  = hexRgb(palette.sea);
-    const land = hexRgb(palette.land);
-    const accent = hexRgb(palette.accent || palette.land);
-
-    if (type === 'oceanico') {
-      // soprattutto mare, atolli sparsi
-      if (h < 0.62) {
-        const deep = mixRgb(sea, [0, 8, 32], 0.4 * (0.62 - h));
-        return { rgb: deep, kSpec: 0.55, kRough: 0.02 };
+  /* Colore di superficie per tipo, dati i campi A/B già campionati.
+     Ritorna [r, g, b, kSpec, emissive] (rgb 0-255). Gemello del ramo per
+     tipo dello shader. */
+  function surface(P, qy, A, B) {
+    const sea = P.sea, land = P.land, accent = P.accent;
+    let rgb, kSpec = 0.05, em = 0;
+    switch (P.type) {
+      case 'gassoso': {
+        const lat = Math.asin(clamp(qy, -1, 1));
+        rgb = mixRgb(P.gasBase, P.gasAlt, 0.5 + 0.5 * Math.sin(lat * 8 + A * 2.2));
+        if (B > 0.72) rgb = mixRgb(rgb, P.gasSpot, (B - 0.72) * 3);
+        break;
       }
-      if (h < 0.7) return { rgb: mixRgb(sea, accent, 0.6), kSpec: 0.25, kRough: 0.1 };
-      return { rgb: mixRgb(land, accent, 0.3), kSpec: 0.05, kRough: 0.4 };
-    }
-
-    if (type === 'desertico') {
-      // dune con striature
-      const dune = mixRgb(sea, land, 0.4 + 0.6 * h);
-      const streak = Math.sin(lat * 18 + fbm3(u * 3, v * 3, 4.0, seedNum, 2) * 4) * 0.08;
-      return { rgb: mixRgb(dune, accent, clamp(0.2 + streak, 0, 0.5)), kSpec: 0.04, kRough: 0.5 };
-    }
-
-    if (type === 'ghiacciato') {
-      // mare di ghiaccio + creste; calotte gestite globalmente sotto
-      const ice = mixRgb([200, 220, 240], [240, 248, 255], 0.4 + 0.6 * h);
-      const crack = fbm3(u * 6, v * 6, 2, seedNum + 13, 2);
-      const cracked = mixRgb(ice, [120, 160, 200], (crack > 0.65 ? 0.3 : 0));
-      return { rgb: cracked, kSpec: 0.45, kRough: 0.25 };
-    }
-
-    if (type === 'vulcanico') {
-      // crosta scura + crepe luminescenti
-      const crust = mixRgb([20, 8, 4], [80, 30, 20], h);
-      const lava = fbm3(u * 7, v * 7, 3, seedNum + 71, 3);
-      if (lava > 0.78) {
-        const glow = mixRgb([255, 140, 40], [255, 220, 120], (lava - 0.78) * 5);
-        return { rgb: glow, kSpec: 0.0, kRough: 0.4, emissive: (lava - 0.78) * 2.4 };
+      case 'cintura': rgb = [182, 168, 136]; kSpec = 0; break;
+      case 'oceanico':
+        if (A < 0.62) { rgb = mixRgb(sea, C_DEEP_OCEAN, 0.4 * (0.62 - A)); kSpec = 0.55; }
+        else if (A < 0.7) { rgb = mixRgb(sea, accent, 0.6); kSpec = 0.25; }
+        else rgb = mixRgb(land, accent, 0.3);
+        break;
+      case 'desertico': {
+        const lat = Math.asin(clamp(qy, -1, 1));
+        const streak = Math.sin(lat * 18 + B * 4) * 0.08;
+        rgb = mixRgb(mixRgb(sea, land, 0.4 + 0.6 * A), accent, clamp(0.2 + streak, 0, 0.5)); kSpec = 0.04;
+        break;
       }
-      return { rgb: crust, kSpec: 0.04, kRough: 0.6 };
+      case 'ghiacciato':
+        rgb = mixRgb([200, 220, 240], [240, 248, 255], 0.4 + 0.6 * A);
+        if (B > 0.65) rgb = mixRgb(rgb, [120, 160, 200], 0.3);
+        kSpec = 0.45;
+        break;
+      case 'vulcanico':
+        if (B > 0.78) { rgb = mixRgb([255, 140, 40], [255, 220, 120], (B - 0.78) * 5); kSpec = 0; em = (B - 0.78) * 2.4; }
+        else { rgb = mixRgb([20, 8, 4], [80, 30, 20], A); kSpec = 0.04; }
+        break;
+      case 'forestale':
+        if (A < 0.45) { rgb = mixRgb(sea, land, 0.3); kSpec = 0.35; }
+        else {
+          const dense = mixRgb([30, 60, 36], [80, 130, 60], A);
+          if (B > 0.74) { rgb = mixRgb(dense, [50, 110, 160], 0.5); kSpec = 0.25; }
+          else rgb = mixRgb(dense, accent, 0.2);
+        }
+        break;
+      case 'luna':
+        rgb = mixRgb([90, 92, 98], [180, 184, 192], A);
+        if (B > 0.62) { rgb = mixRgb(rgb, [55, 56, 64], 0.5); kSpec = 0.02; }
+        break;
+      default:   // terrestre
+        if (A < 0.52) { rgb = mixRgb(sea, C_DEEP_SEA, (0.52 - A) * 0.6); kSpec = 0.55; }
+        else if (A < 0.58) { rgb = mixRgb(sea, accent, 0.45); kSpec = 0.2; }
+        else rgb = mixRgb(land, accent, clamp(0.3 + (A - 0.58) * 1.4, 0, 0.6));
     }
-
-    if (type === 'forestale') {
-      // verdi densi, fiumi sparsi
-      if (h < 0.45) return { rgb: mixRgb(sea, land, 0.3), kSpec: 0.35, kRough: 0.1 };
-      const dense = mixRgb([30, 60, 36], [80, 130, 60], h);
-      const veins = fbm3(u * 8, v * 8, 5, seedNum + 19, 2);
-      if (veins > 0.74) return { rgb: mixRgb(dense, [50, 110, 160], 0.5), kSpec: 0.25, kRough: 0.2 };
-      return { rgb: mixRgb(dense, accent, 0.2), kSpec: 0.05, kRough: 0.4 };
-    }
-
-    if (type === 'luna') {
-      // maria + crateri (i crateri si aggiungono come strato separato dopo)
-      const regolith = mixRgb([90, 92, 98], [180, 184, 192], h);
-      const maria = fbm3(u * 1.5, v * 1.5, 0.5, seedNum + 5, 3);
-      if (maria > 0.62) return { rgb: mixRgb(regolith, [55, 56, 64], 0.5), kSpec: 0.02, kRough: 0.3 };
-      return { rgb: regolith, kSpec: 0.05, kRough: 0.4 };
-    }
-
-    // default: terrestre — mari/continenti + accenti
-    if (h < 0.52) {
-      const deep = mixRgb(sea, [0, 16, 40], (0.52 - h) * 0.6);
-      return { rgb: deep, kSpec: 0.55, kRough: 0.02 };
-    }
-    if (h < 0.58) {
-      return { rgb: mixRgb(sea, accent, 0.45), kSpec: 0.2, kRough: 0.15 };
-    }
-    const veg = mixRgb(land, accent, clamp(0.3 + (h - 0.58) * 1.4, 0, 0.6));
-    return { rgb: veg, kSpec: 0.05, kRough: 0.4 };
+    return [rgb[0], rgb[1], rgb[2], kSpec, em];
   }
 
-  /* ------------------------------------------------------------------
-     BAKE della sfera planetaria. Restituisce un offscreen canvas che
-     contiene un disco texturato e illuminato dello stesso `size` (px).
-     Il blit avviene poi via drawImage (zero costo runtime).
-     `lightDir`: vettore 3D (lx,ly,lz) normalizzato — direzione della luce
-     (verso la stella). lz positivo = verso l'osservatore.
-     ------------------------------------------------------------------ */
-  /* Parametri della sfera (seed numerico, palette, crateri, flag), condivisi
-     dal bake CPU e dallo shader GPU (src/gpu/planet-sphere.js): un'unica
-     fonte deterministica dal seed del corpo. */
+  /* Parametri della sfera (seed numerico, palette, rumore, crateri, flag),
+     condivisi dal bake CPU e dallo shader GPU (src/gpu/planet-sphere.js):
+     un'unica fonte deterministica dal seed del corpo. */
   function sphereParams(planet, body, lightDir, opts) {
     opts = opts || {};
     const def = BODY_TYPES[body.type] || BODY_TYPES.terrestre;
@@ -226,157 +178,127 @@
       for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
       return h | 0;
     })();
-    // crateri: lista deterministica (per le lune)
+    // crateri: lista deterministica (per le lune); centro come versore 3D
     const craters = [];
     if (palette.craters) {
       const cRng = makeRng((planet.seed || body.seed) + ':craters');
       const cN = cRng.int(8, 16);
       for (let i = 0; i < cN; i++) {
-        // posizione in coordinate sferiche
         const cLat = cRng.range(-1.3, 1.3), cLon = cRng.range(-Math.PI, Math.PI);
-        const cR = cRng.range(0.05, 0.14);   // raggio relativo alla sfera
-        craters.push({ lat: cLat, lon: cLon, r: cR, rim: cRng.range(0.85, 1.05) });
+        const cR = cRng.range(0.05, 0.14);   // raggio angolare (rad)
+        const rim = cRng.range(0.85, 1.05);
+        craters.push({
+          lat: cLat, lon: cLon, r: cR, rim: rim,
+          x: Math.cos(cLat) * Math.sin(cLon), y: Math.sin(cLat), z: Math.cos(cLat) * Math.cos(cLon),
+          cosOuter: Math.cos(cR * rim)
+        });
       }
     }
     const gas = body.type === 'gassoso' ? GAS_VARIANTS[body.variant || 0] : null;
+    const tilt = (body.tilt || 0) % Math.PI;
+    const noise = NOISE[body.type] || NOISE.terrestre;
     return {
-      type: body.type, seedNum: seedNum, palette: palette,
-      tilt: (body.tilt || 0) % Math.PI,
-      sea: palette.sea ? hexRgb(palette.sea) : null,
-      land: palette.land ? hexRgb(palette.land) : null,
+      type: NOISE[body.type] ? body.type : 'terrestre', seedNum: seedNum, palette: palette,
+      tilt: tilt,
+      sea: palette.sea ? hexRgb(palette.sea) : [0, 0, 0],
+      land: palette.land ? hexRgb(palette.land) : [0, 0, 0],
       accent: hexRgb(palette.accent || palette.land || '#000000'),
       gasBase: gas ? hexRgb(gas.base) : null, gasAlt: gas ? hexRgb(gas.alt) : null, gasSpot: gas ? hexRgb(gas.spot) : null,
+      noiseA: noise[0].slice(), noiseB: noise[1].slice(),
       lightDir: lightDir.slice(),
       iceCaps: !!palette.iceCaps,
       craters: craters,
       clouds: (body.type === 'terrestre' || body.type === 'oceanico' || body.type === 'forestale') && !opts.noClouds,
-      nightLights: !!opts.nightLights
+      nightLights: !!opts.nightLights && body.type !== 'gassoso'
     };
   }
 
+  /* Colore di un punto del disco (dx, dy in [-1,1], dentro il cerchio
+     unitario). Scrive [r, g, b] 0-255 in `out`. Gemello di main() dello
+     shader: stesso ordine di passi, stesse costanti. */
+  function shadePixel(P, dx, dy, out) {
+    const d2 = dx * dx + dy * dy;
+    const dz = Math.sqrt(1 - d2);
+    const cs = P._cs, sn = P._sn;
+    const qx = dx, qy = dy * cs - dz * sn, qz = dy * sn + dz * cs;
+    const seed = P.seedNum;
+    const A = noiseAt(qx, qy, qz, P.noiseA, seed);
+    const B = noiseAt(qx, qy, qz, P.noiseB, seed);
+    const s = surface(P, qy, A, B);
+    let r = s[0], g = s[1], b = s[2], kSpec = s[3];
+    const em = s[4];
+
+    const cr = P.craters;
+    for (let i = 0; i < cr.length && i < 16; i++) {
+      const c = cr[i];
+      const cd = qx * c.x + qy * c.y + qz * c.z;
+      if (cd > c.cosOuter) {
+        const t = Math.acos(clamp(cd, -1, 1)) / c.r;
+        if (t < 0.85) { const k = 0.55 * (1 - t); r += (40 - r) * k; g += (42 - g) * k; b += (50 - b) * k; }
+        else { r += (220 - r) * 0.45; g += (222 - g) * 0.45; b += (230 - b) * 0.45; }
+        break;
+      }
+    }
+    const ay = Math.abs(dy);
+    if (P.iceCaps && ay > 0.78) {
+      const t = clamp((ay - 0.78) / 0.22, 0, 1);
+      r += (245 - r) * t; g += (250 - g) * t; b += (255 - b) * t;
+      kSpec = 0.35;
+    }
+    if (P.clouds) {
+      const cl = fbm3(qx * 2.6 + 5.7, qy * 2.6, qz * 2.6, (seed + 217) | 0, 2);
+      if (cl > 0.6) {
+        const a = clamp((cl - 0.6) * 2.0, 0, 0.85);
+        r += (250 - r) * a; g += (252 - g) * a; b += (255 - b) * a;
+        kSpec = Math.max(kSpec - 0.1, 0);
+      }
+    }
+    const L = P.lightDir;
+    const diffuse = Math.pow(Math.max(0, dx * L[0] + dy * L[1] + dz * L[2]), 0.9);
+    const light = 0.12 + 0.95 * diffuse;
+    let spec = 0;
+    if (kSpec > 0 && diffuse > 0) {
+      const hx = L[0], hy = L[1], hz = L[2] + 1;
+      const hl = Math.max(Math.sqrt(hx * hx + hy * hy + hz * hz), 1e-6);
+      spec = Math.pow(Math.max(0, (dx * hx + dy * hy + dz * hz) / hl), 24) * kSpec;
+    }
+    let nl = 0;
+    if (P.nightLights && diffuse < 0.15) {
+      const lights = fbm3(qx * 9, qy * 9, qz * 9 + 9, (seed + 333) | 0, 2);
+      if (lights > 0.66) nl = (lights - 0.66) * 3.5 * (0.15 - diffuse) * 6;
+    }
+    const limb = 0.55 + 0.45 * dz;
+    out[0] = clamp((r * light + spec * 255 + em * 220 + 220 * nl) * limb, 0, 255);
+    out[1] = clamp((g * light + spec * 240 + em * 140 + 180 * nl) * limb, 0, 255);
+    out[2] = clamp((b * light + spec * 255 + em * 60 + 90 * nl) * limb, 0, 255);
+  }
+
+  /* ------------------------------------------------------------------
+     BAKE CPU della sfera (ripiego senza WebGL2). Offscreen canvas `size`
+     px con il disco (raggio 0.46 del lato), stessa resa dello shader.
+     `lightDir`: versore verso la stella (lz > 0 = verso l'osservatore).
+     ------------------------------------------------------------------ */
   function bakeSphere(planet, body, size, lightDir, opts) {
-    opts = opts || {};
+    const P = sphereParams(planet, body, lightDir, opts);
+    P._cs = Math.cos(P.tilt); P._sn = Math.sin(P.tilt);
     const off = document.createElement('canvas');
     off.width = size; off.height = size;
     const octx = off.getContext('2d');
     const img = octx.createImageData(size, size);
     const data = img.data;
-
-    const cx = size / 2, cy = size / 2;
-    const r = size * 0.46;
-    const P = sphereParams(planet, body, lightDir, opts);
-    const palette = P.palette;
-    const seedNum = P.seedNum;
-
-    const lx = lightDir[0], ly = lightDir[1], lz = lightDir[2];
-
-    // pre-calcoli per calotte polari, nuvole, luci notturne
-    const hasIceCaps = P.iceCaps;
-    const hasCraters = P.craters.length > 0;
-    const hasClouds = P.clouds;
-    const showNightLights = P.nightLights;
-    const craters = P.craters;
-
-    // bake pixel-per-pixel
+    const c = size / 2, r = size * 0.46;
+    const px3 = [0, 0, 0];
     for (let py = 0; py < size; py++) {
-      const dy = (py - cy) / r;
+      /* centro del pixel, come gl_FragCoord nello shader */
+      const dy = (py + 0.5 - c) / r;
       for (let px = 0; px < size; px++) {
-        const dx = (px - cx) / r;
+        const dx = (px + 0.5 - c) / r;
         const d2 = dx * dx + dy * dy;
         const idx = (py * size + px) * 4;
         if (d2 >= 1) { data[idx + 3] = 0; continue; }
-        const dz = Math.sqrt(1 - d2);
-
-        // campiona superficie
-        const samp = sampleSurface(body.type, dx, dy, dz, seedNum, palette, body);
-        let rgb = samp.rgb;
-        let kSpec = samp.kSpec;
-        const emissive = samp.emissive || 0;
-
-        // crateri (lune): se il punto cade dentro un cratere, scurisci
-        if (hasCraters && craters.length) {
-          // converti il punto in coords sferiche per confronto angolare
-          const tilt = (body.tilt || 0) % Math.PI;
-          const cs = Math.cos(tilt), sn = Math.sin(tilt);
-          const ty = dy * cs - dz * sn, tz = dy * sn + dz * cs, tx = dx;
-          const lat = Math.asin(ty), lon = Math.atan2(tx, tz);
-          for (let i = 0; i < craters.length; i++) {
-            const c = craters[i];
-            const dLat = lat - c.lat;
-            let dLon = lon - c.lon;
-            if (dLon > Math.PI) dLon -= 2 * Math.PI;
-            if (dLon < -Math.PI) dLon += 2 * Math.PI;
-            const dd = Math.sqrt(dLat * dLat + dLon * dLon);
-            if (dd < c.r * c.rim) {
-              const t = dd / c.r;
-              if (t < 0.85) rgb = mixRgb(rgb, [40, 42, 50], 0.55 * (1 - t));
-              else rgb = mixRgb(rgb, [220, 222, 230], 0.45);   // bordo chiaro
-              break;
-            }
-          }
-        }
-
-        // calotte polari
-        if (hasIceCaps) {
-          const polar = Math.abs(dy);
-          if (polar > 0.78) {
-            const t = clamp((polar - 0.78) / 0.22, 0, 1);
-            rgb = mixRgb(rgb, [245, 250, 255], t);
-            kSpec = 0.35;
-          }
-        }
-
-        // nuvole (terrestri/oceanici/forestali)
-        if (hasClouds) {
-          const cl = fbm3(dx * 3.2, dy * 3.2, 5.7, seedNum + 217, 3);
-          if (cl > 0.6) {
-            const a = clamp((cl - 0.6) * 2.0, 0, 0.85);
-            rgb = mixRgb(rgb, [250, 252, 255], a);
-            kSpec = Math.max(kSpec - 0.1, 0);
-          }
-        }
-
-        // lighting (Lambert + specular)
-        const ndotl = dx * lx + dy * ly + dz * lz;
-        const ambient = 0.12;
-        let diffuse = Math.max(0, ndotl);
-        // morbidezza al terminatore
-        diffuse = Math.pow(diffuse, 0.9);
-        let light = ambient + 0.95 * diffuse;
-
-        let specular = 0;
-        if (kSpec > 0 && diffuse > 0) {
-          // riflesso sub-stellare: half-vector verso (0,0,1) → spec = (N·H)^k
-          const hx = lx, hy = ly, hz = lz + 1;
-          const hl = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
-          const ndh = Math.max(0, (dx * hx + dy * hy + dz * hz) / hl);
-          specular = Math.pow(ndh, 24) * kSpec;
-        }
-
-        // luci della città (lato notte) per pianeti colonizzati
-        let nightR = 0, nightG = 0, nightB = 0;
-        if (showNightLights && diffuse < 0.15 && body.type !== 'gassoso') {
-          const lights = fbm3(dx * 12, dy * 12, 9.0, seedNum + 333, 3);
-          if (lights > 0.66) {
-            const ll = (lights - 0.66) * 3.5 * (0.15 - diffuse) * 6;
-            nightR = 220 * ll; nightG = 180 * ll; nightB = 90 * ll;
-          }
-        }
-
-        let R = rgb[0] * light + specular * 255 + emissive * 220 + nightR;
-        let G = rgb[1] * light + specular * 240 + emissive * 140 + nightG;
-        let B = rgb[2] * light + specular * 255 + emissive *  60 + nightB;
-
-        // limb darkening (più scuro vicino al bordo)
-        const limb = 0.55 + 0.45 * dz;
-        R *= limb; G *= limb; B *= limb;
-
-        data[idx]     = clamp(R, 0, 255);
-        data[idx + 1] = clamp(G, 0, 255);
-        data[idx + 2] = clamp(B, 0, 255);
-        // antialias circolare sul bordo
-        const edge = clamp((1 - d2) * 50, 0, 1);
-        data[idx + 3] = 255 * edge;
+        shadePixel(P, dx, dy, px3);
+        data[idx] = px3[0]; data[idx + 1] = px3[1]; data[idx + 2] = px3[2];
+        data[idx + 3] = 255 * clamp((1 - Math.sqrt(d2)) * r, 0, 1);   // antialias ~1 px
       }
     }
     octx.putImageData(img, 0, 0);
@@ -464,6 +386,8 @@
       if (this._ro) { this._ro.disconnect(); this._ro = null; }
       else window.removeEventListener('resize', this._onResize);
       if (this._raf) cancelAnimationFrame(this._raf);
+      if (this._gestureTimer) { clearTimeout(this._gestureTimer); this._gestureTimer = 0; }
+      this._gesture = false;
       if (this.canvas) this.canvas.replaceWith(this.canvas.cloneNode(false));
       this.canvas = null;
       this.ctx = null;
@@ -589,7 +513,10 @@
       if (this.backend === 'webgl') {
         const gpu = root.ORION.gpu && root.ORION.gpu.planet;
         const want = Math.min(gpu ? gpu.maxSide() : 2048, Math.max(16, Math.ceil(sidePx)));
-        if (sph.cache && want <= sph.side * 1.15 && want >= sph.side * 0.6) return sph.cache;
+        /* A2: durante un gesto di zoom si scala la cache esistente (nessun
+           ridisegno → nessuno scatto); a fine gesto (_settleGesture) si
+           ridisegna una volta alla risoluzione giusta, con isteresi. */
+        if (sph.cache && (this._gesture || (want <= sph.side * 1.15 && want >= sph.side * 0.6))) return sph.cache;
         const src = gpu ? gpu.renderSphere(sph.params, want) : null;
         if (src) {
           if (!sph.cache) sph.cache = document.createElement('canvas');
@@ -701,6 +628,7 @@
             this._armNavCd(); this.onExit(); return;
           }
           this.scale = clamp(this.scale * k, 0.5, 3.5);
+          this._markGesture();
         }
         this.lastPinchDist = d;
         this.dragMoved = true;
@@ -731,8 +659,23 @@
     _armNavCd() { this._navCdUntil = this._now() + 450; }
     _now() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
 
+    /* A2: segna un gesto di zoom in corso; 180 ms dopo l'ultimo evento il
+       gesto è finito e un solo render ridisegna la sfera alla risoluzione
+       giusta. Timer singolo, niente loop rAF. */
+    _markGesture() {
+      this._gesture = true;
+      if (this._gestureTimer) clearTimeout(this._gestureTimer);
+      this._gestureTimer = setTimeout(this._settleGesture.bind(this), 180);
+    }
+    _settleGesture() {
+      this._gestureTimer = 0;
+      this._gesture = false;
+      if (this.canvas) this.requestRender();
+    }
+
     _onWheel(e) {
       e.preventDefault();
+      this._markGesture();
       const k = Math.pow(1.0015, -e.deltaY);
       /* decisione #80 — contro il muro dello zoom OUT → risali al sistema. */
       if (k < 1 && this.scale <= 0.5 + 1e-3 && this._navReady() && this.onExit) {

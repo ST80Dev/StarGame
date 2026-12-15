@@ -33,12 +33,18 @@ niente complimenti, le verità scomode per prime.
 
 ## Passi rimasti (ordine consigliato, decide l'utente)
 
-- **A. Fase 4 · PixiJS, pilota planet-view:** 🔶 fatto su `claude/fase4-pixi-planet` (PR aperta, da
-  rivedere): `openPlanet` 74–102 ms → 5–8 ms, golden invariato, ripiego CPU verificato. Misure e cancello di
-  decisione in `docs/AUDIT_2026.md` §7d.
+- **A. Fase 4 · pilota planet-view (shader):** ✅ mergiato (PR #364): `openPlanet` 74–102 ms → 5–8 ms,
+  golden invariato, ripiego CPU verificato. Misure in `docs/AUDIT_2026.md` §7d.
+- **A2. Vista pianeta fluida e leggera:** 🔶 PR aperta su `claude/fase4-a2-planet-smooth` (da rivedere):
+  rumore 3D sul guscio (niente girandola/giuntura), shader più corto, bake CPU = GPU pixel per pixel,
+  zoom senza ridisegni durante il gesto, nessun long task all'avvio, **PixiJS tolto dal percorso del
+  pianeta** (WebGL2 diretto, chunk 53 → 5 kB gzip). Misure in `docs/AUDIT_2026.md` §7e.
+  Da decidere al passo C: PixiJS resta in `package.json` ma oggi non è importato da nessuno.
 - **B. Layout tablet:** barre laterali richiudibili. **Rimandato per scelta dell'utente.**
 - **C. Fase 4 · mappa galassia in PixiJS** (etichette delle regioni sovrapposte,
-  colori troppo saturi), poi system-view.
+  colori troppo saturi), poi system-view. Dopo A2 valutare prima se basta WebGL2
+  diretto/Canvas ottimizzato (vedi §7e: per un solo shader PixiJS costava ~118 kB gzip
+  e ~55–85 ms di init).
 - **D. Arretrati Fase 2:** scomporre `main.js` e `time.js` (debito principale, blocca la
   Fase 5); cronaca come dati `{kind,data}` invece di HTML; altre azioni in
   `js/commands.js`; unificare canPay/pay; un unico punto d'accesso per

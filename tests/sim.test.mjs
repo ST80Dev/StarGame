@@ -255,6 +255,13 @@ describe('vista pianeta (Fase 4)', () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     expect(a.craters.length).toBeGreaterThanOrEqual(8);
     expect(a.craters.length).toBeLessThanOrEqual(16);   // lo shader ne accetta al massimo 16
+    /* A2: crateri come versori sul guscio + soglia precalcolata; rumore per tipo (8 valori per campo) */
+    for (const c of a.craters) {
+      expect(Math.abs(Math.hypot(c.x, c.y, c.z) - 1)).toBeLessThan(1e-9);
+      expect(c.cosOuter).toBeCloseTo(Math.cos(c.r * c.rim), 12);
+    }
+    expect(a.noiseA.length).toBe(8);
+    expect(a.noiseB.length).toBe(8);
     const gas = O.planetTex.sphereParams({ seed: 'pv:g' }, { type: 'gassoso', seed: 'pv:g', variant: 2 }, light, {});
     expect(gas.gasBase).toEqual([0x8f, 0xae, 0x9a]);
     expect(gas.clouds).toBe(false);

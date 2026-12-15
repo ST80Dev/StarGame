@@ -270,8 +270,79 @@ Ripiego verificato con `node scripts/smoke.cjs dist --no-webgl` (bake CPU, nessu
 
 **Rischi / non fatto.** Nessuna misura su GPU vera né su tablet (solo headless). Cuciture e "girandole" vicino ai
 poli **già presenti nel bake CPU** (singolarità della mappatura lat/lon), ora più nitide: correggerle (noise 3D
-sulla normale) cambia l'aspetto di tutti i pianeti → decisione dell'utente. PixiJS importato dall'indice
+sulla normale) cambia l'aspetto di tutti i pianeti → decisione dell'utente. → **risolto nel passo A2** (§7e), su indicazione dell'utente. PixiJS importato dall'indice
 `pixi.js` (side effect): ridurre i ~118 kB con import profondi è possibile ma fragile tra versioni.
+
+## 7e. Fase 4 — passo A2: vista pianeta fluida e leggera (2026-12-14)
+
+**Indicazione dell'utente:** prestazioni (fluidità, nitidezza, costo CPU/GPU) prima del realismo; il tipo di pianeta deve
+restare riconoscibile, tutto deterministico dal seed.
+
+**Ambiente di misura:** come §7d — Chromium headless, Xeon 2,3 GHz 4 core, WebGL2 su **SwiftShader** (GPU emulata sulla
+CPU). Conseguenza: i tempi dello shader sono tempi CPU e sovrastimano di 1–2 ordini di grandezza quelli di una GPU vera;
+la compilazione in SwiftShader (JIT Subzero) non dice quanto costa su un driver vero. Contano i **rapporti prima/dopo** e
+le misure che non dipendono dalla GPU (long task, ridisegni durante lo zoom, dimensione dei chunk). Nessuna misura su GPU
+vera né su tablet. Script: `scripts/bench-planet.cjs --compact` (ora misura anche long task all'avvio e un gesto di zoom),
+`scripts/compare-planet.cjs [--tilt 1.5708]` (scarto numerico CPU↔GPU). "Prima" = `main` dopo PR #364.
+
+| Misura (1920×1080, DPR 1 e 2) | Prima | Dopo A2 |
+|---|---|---|
+| long task più lungo al menu (precarico GPU) | **111–153 ms** | **nessuno > 50 ms** |
+| init GPU sul main thread | PixiJS 53–83 ms + compilazione 88–122 ms bloccanti | contesto 5 ms + link 8 ms; compilazione 178 ms **in attesa non bloccante** (residuo 1–2 ms) |
+| compilazione shader (primo disegno, prova isolata) | 180–261 ms | 119–164 ms (−35%) |
+| chunk GPU scaricato | ~118 kB gzip (PixiJS + sfera, 6 chunk) | **5,5 kB gzip** (1 chunk, 13,1 kB) |
+| `dist/assets` totale | 8,5 MB | 5,7 MB |
+| bundle iniziale | 1.306,30 kB (gzip 403,17) | 1.306,56 kB (gzip 403,37) |
+| shader a 2048 px, terrestre / gassoso / luna ¹ | 194–219 / 155–173 / 293–319 ms | 177–194 / 127–135 / 241–260 ms |
+| costo fisso a 2048 px (cintura: disegno + copia, niente rumore) | 101 ms | 98 ms |
+| shader a 360 px | 6–7 ms | 5–7 ms |
+| zoom con rotella, 16 passi (lato pieno 2048 emulato) ² | **8 ridisegni durante il gesto**, passo peggiore 309 ms, mediana 39 ms | **0 durante, 1 a fine gesto**, passo peggiore 0,4–1 ms, mediana 0,2–0,3 ms |
+| bake CPU (ripiego) 360 px, per tipo | 43–67 ms | 20–40 ms |
+| scarto medio CPU↔GPU (0–255), px con scarto > 16 | 0,7–1,4 · 0,4–1,7% | **0 · 0%** |
+| `openPlanet` sincrono | 4–6 ms | 4–8 ms |
+
+¹ Tempo da `renderSphere` a pixel letti, misurato con il lato forzato a 2048 (in uso reale su SwiftShader il tetto è 768 px).
+Togliendo il costo fisso: terrestre ~95 → ~80 ms, gassoso ~65 → ~33 ms, luna ~205 → ~150 ms.
+² In uso reale su SwiftShader il tetto di 768 px nasconde il problema (dopo il primo ridisegno non ne servono altri);
+su una GPU vera il tetto è 2048 e prima di A2 ogni ~15% di zoom costava un ridisegno + copia sul main thread.
+
+**Cosa è cambiato.**
+- *Rumore sul guscio sferico.* Shader e bake CPU campionano il value noise sulla posizione 3D del punto (ruotata
+  dell'inclinazione), non più su lat/lon: **spariscono la girandola ai poli e la giuntura sul meridiano**
+  (`docs/fase4/a2-prima-polo.png` vs `a2-dopo-polo.png`, asse verso l'osservatore). Restano in latitudine solo le bande
+  dei gassosi e le striature dei desertici (con il polo verso l'osservatore diventano anelli concentrici: corretto).
+  Le calotte del ghiacciato restano in alto/basso sullo schermo, come prima, per leggibilità.
+- *Shader più corto.* Tutto il rumore passa da 4 chiamate fbm (A altezza/turbolenza, B dettaglio del tipo, nuvole,
+  luci) con parametri per tipo in una tabella (`NOISE` in `js/planet-view.js`, passati come uniform). Ottave per pixel
+  (terrestre con luci) 13 → 8; hash con 2 moltiplicazioni in meno per vertice; crateri con prodotto scalare e soglie
+  precalcolate invece di asin/atan per pixel; nuvole e luci ancorate al pianeta, non al disco sullo schermo.
+- *CPU = GPU.* L'hash è intero a 32 bit esatto anche in JS (`Math.imul`) e il bake replica lo shader passo per passo
+  (`shadePixel`): stesso pianeta su entrambi i percorsi.
+- *Zoom.* Durante rotella/pinch si scala la cache esistente; 180 ms dopo l'ultimo evento un timer singolo chiede un
+  render che ridisegna una volta alla risoluzione giusta (isteresi 0,6–1,15 come prima). Nessun loop rAF. Le lune usano
+  lo stesso percorso. Il pan non ha mai ridisegnato la sfera.
+- *WebGL2 diretto al posto di PixiJS* (`src/gpu/planet-sphere.js`, ~190 righe). Misurato: in ANGLE/SwiftShader il link
+  costa pochi ms, la compilazione vera avviene al **primo disegno** nel processo GPU e la prima lettura sincrona blocca il
+  main thread finché non finisce. L'init quindi fa un disegno minimo e attende un `fenceSync` interrogato ogni 16 ms
+  (non bloccante). `KHR_parallel_shader_compile` è usata se c'è (in SwiftShader non c'è). Il precarico resta a riposo
+  al menu: senza long task non serve spostarlo.
+
+**Aspetto.** Cambia per tutti i pianeti (altro campionamento del rumore): macchie con la stessa palette, soglie e luce, ma
+in posizioni diverse; il tipo resta riconoscibile (`docs/fase4/a2-prima.png` vs `a2-dopo.png`, riga 3 = dettaglio a 2×;
+vista in gioco: `a2-dopo-pianeta-1920.png`, `a2-dopo-pianeta-1024.png`). Le forme sono morbide e grandi (value noise):
+nessun "dettaglio nuovo", scelta coerente con la priorità alle prestazioni.
+
+**Rischi / non fatto.**
+- [Certo] Nessuna misura su GPU vera né su tablet: costo shader e compilazione reali restano da misurare sul dispositivo.
+- [Probabile] Su GPU vera l'attesa col `fenceSync` vale meno (la compilazione è 10–50 ms), ma resta corretta.
+- [Certo] **Il passo A aveva scelto PixiJS** come "esecutore di shader" in vista della galassia (§7d). A2 lo toglie dal
+  percorso del pianeta: per la sfera costava ~118 kB gzip e 55–85 ms di init. `pixi.js` resta in `package.json` ma non
+  è più importato: decidere al passo C se la galassia ne ha davvero bisogno.
+- Il ripiego CPU resta a 360 px fissi (sfocato se si zooma molto): ridisegnarlo a risoluzione piena costerebbe centinaia
+  di ms. Il ripiego è raro (senza WebGL2).
+- Contesto WebGL perso: ripiego CPU; al ripristino il programma si ricompila (non verificato in un caso reale).
+- Le lune di tipo `luna` a lato pieno restano lo shader più caro (ciclo dei 16 crateri); a dimensione reale (≤ 200 px) è
+  trascurabile.
 
 ## 8. Decisioni utente (2026-11-20)
 
