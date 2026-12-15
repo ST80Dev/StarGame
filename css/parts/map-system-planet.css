@@ -480,6 +480,17 @@
   align-items: center;
   gap: 6px;
 }
+/* Scheda dell'anomalia selezionata nella vista sistema (fix UI 2026-12):
+   stessa resa del tooltip, testo a capo. */
+.sysview-tooltip--card {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 260px;
+  white-space: normal;
+}
+.sysview-tooltip__desc { color: var(--c-text-soft); }
+.sysview-tooltip__hint { color: var(--c-text-soft); font-size: 0.74rem; }
 .svtip__sw {
   display: inline-block;
   width: 9px; height: 9px;

@@ -429,6 +429,14 @@
       }
     }
 
+    /* Posizione leggibile delle anomalie (fix UI 2026-12): orbita/angolo
+       estratti sopra possono cadere sulla cintura, su un pianeta o sopra
+       un'altra anomalia (marker ed etichette sovrapposti, clic ambiguo).
+       Correzione a valle, deterministica e SENZA altre chiamate rng (il
+       numero e l'ordine delle estrazioni restano identici: golden replay). La
+       simulazione usa delle anomalie solo kind/seed, non la posizione. */
+    placeAnomalies(anomalies, bodies);
+
     sys.bodyCount = bodies.length;
 
     return {
@@ -451,6 +459,71 @@
       configLabel: configDef.label,
       configDesc: configDef.desc
     };
+  }
+
+  /* Distanze minime (unità mondo: orbita massima ≈ 1). Margini pensati per
+     il marker a rombo + la sua etichetta alla scala di inquadramento. */
+  const AN_CLEAR_BELT = 0.06;    // dal bordo della fascia della cintura
+  const AN_CLEAR_BODY = 0.07;    // dal bordo del pianeta (lune incluse)
+  const AN_CLEAR_ANOM = 0.16;    // tra due marker anomalia
+  const AN_ORBIT_MIN = 0.22, AN_ORBIT_MAX = 0.96;
+
+  /* Ostacoli (cinture come anelli, corpi come dischi con le loro lune) in
+     forma piatta, calcolati una volta per sistema. */
+  function anomalyObstacles(bodies) {
+    const rings = [], discs = [];
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i];
+      if (b.beltWidth) { rings.push(b.orbit, b.beltWidth / 2 + AN_CLEAR_BELT); continue; }
+      let ext = b.radius || 0;
+      for (let k = 0; k < b.moons.length; k++) ext = Math.max(ext, b.moons[k].moonOrbit + b.moons[k].radius);
+      discs.push(Math.cos(b.angle) * b.orbit, Math.sin(b.angle) * b.orbit, ext + AN_CLEAR_BODY);
+    }
+    return { rings: rings, discs: discs, anoms: [] };
+  }
+
+  /* Margine (>0 = libero) di un punto rispetto agli ostacoli: il minimo. */
+  function anomalyMargin(orbit, x, y, ob) {
+    let m = Infinity;
+    const R = ob.rings, D = ob.discs, A = ob.anoms;
+    for (let i = 0; i < R.length; i += 2) m = Math.min(m, Math.abs(orbit - R[i]) - R[i + 1]);
+    for (let i = 0; i < D.length; i += 3) m = Math.min(m, Math.hypot(x - D[i], y - D[i + 1]) - D[i + 2]);
+    for (let i = 0; i < A.length; i += 2) m = Math.min(m, Math.hypot(x - A[i], y - A[i + 1]) - AN_CLEAR_ANOM);
+    return m;
+  }
+
+  /* Sposta ogni anomalia nel punto libero più vicino alla posizione estratta
+     (griglia orbita × angolo in ordine fisso → deterministico). Se nessun
+     punto è libero, sceglie quello col margine migliore. Costo solo per le
+     anomalie in conflitto (~1 su 5). */
+  function placeAnomalies(anomalies, bodies) {
+    if (!anomalies.length) return;
+    const ob = anomalyObstacles(bodies);
+    for (let i = 0; i < anomalies.length; i++) {
+      const an = anomalies[i];
+      const x0 = Math.cos(an.angle) * an.orbit, y0 = Math.sin(an.angle) * an.orbit;
+      if (anomalyMargin(an.orbit, x0, y0, ob) < 0) {
+        let bestFree = null, bestFreeD = Infinity, bestAny = null, bestAnyM = -Infinity;
+        for (let k = 0; k < 36; k++) {
+          const ang = an.angle + k * (Math.PI / 18);
+          const c = Math.cos(ang), sn = Math.sin(ang);
+          for (let o = AN_ORBIT_MIN; o <= AN_ORBIT_MAX + 1e-9; o += 0.02) {
+            const x = c * o, y = sn * o;
+            const d = Math.hypot(x - x0, y - y0);
+            if (d >= bestFreeD) continue;                 // non può migliorare
+            const mg = anomalyMargin(o, x, y, ob);
+            if (mg >= 0) { bestFreeD = d; bestFree = [o, ang]; }
+            else if (!bestFree && mg > bestAnyM + 1e-12) { bestAnyM = mg; bestAny = [o, ang]; }
+          }
+        }
+        const pick = bestFree || bestAny;
+        if (pick) {
+          an.orbit = Math.round(pick[0] * 1000) / 1000;
+          an.angle = pick[1] % (Math.PI * 2);
+        }
+      }
+      ob.anoms.push(Math.cos(an.angle) * an.orbit, Math.sin(an.angle) * an.orbit);
+    }
   }
 
   /* Ordinamento di preferenza zonale: 0 = molto interno (vulcanico, desertico),

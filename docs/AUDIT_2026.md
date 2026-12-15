@@ -201,6 +201,12 @@ Rimandato (motivo): cronaca come `{kind,data}` (tocca ~870 righe di formattazion
 `legDuration` unico (cambia le probabilità d'incidente reali: decisione di gameplay) · `canPay/pay` unico (6 varianti
 con semantiche diverse di clamp) · façade unica reputazione/ICG/disposizione · scomposizione `main.js`/`time.js`.
 
+Fix vista sistema (2026-12-15): hit-test con priorità all'oggetto puntiforme più vicino (pianeti, lune, marker
+anomalia) sulle cinture; anomalie selezionabili (scheda info). Anomalie riposizionate a valle in `system.js` lontano da
+cinture/corpi/altre anomalie, senza nuove chiamate rng (97/366 spostate su 4 seed, mediana 0,07; golden invariato;
+`generate` +0,05 ms). Etichette piazzate a fine frame senza sovrapposizioni (pianeta > anomalia > flotta > luna >
+cintura; lune nascoste se non c'è posto, riappaiono con lo zoom); frame ~1 ms, differenza nel rumore. `docs/fix-ui/`.
+
 Fix sovrapposizioni mappa (2026-12-15): la riga d'aiuto `.galaxy-hint` è una fascia propria in fondo alla mappa
 (`--map-hint-h`, canvas e plance finiscono sopra); la action bar sta sopra la fascia e, con la plancia colonia aperta,
 si aggancia in riga nella fascia libera in alto; larghezza max in % del viewport (non `vw`). Lo smoke verifica le
