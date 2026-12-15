@@ -217,6 +217,14 @@ Fix popup flotta (2026-12-15): `.fleet-info-popup--fleet` (tue flotte + contatti
 9,3→12,2 px, valori 11,3→14,1, bottoni 10,0→13,1, icone navi 13→18; riquadro 260→320 px; posizione dalla misura reale
 (non più stima fissa), sempre in vista a 1920×1080 e 1024×768. Il popup Fenomeni resta invariato. Screenshot in `docs/fix-ui/`.
 
+Fix Cantieri & Squadre (2026-12-15): tab Forze divisa in tre gruppi con intestazione propria — *A terra* / *Presenti*
+(inventario, card piena e conteggio ×N in pill), *In cantiere* / *In addestramento* (nascosti se vuoti: il chip
+Cantieri/Addestramenti dice già che sono liberi), *Costruisci nuova* / *Nuovo equipaggio* (sotto un divisore; selettore
+come campo tratteggiato senza chip caratteristiche, che restano nel menu; costo + bottone primario). Corretto anche un
+`title` senza virgoletta di chiusura che nascondeva il chip *Attracchi*. Screenshot `docs/fix-ui/hangar-*`.
+Arretrato Fase 3: UI_GUIDE §2 dà la scala tipografica in rem ma non esistono token `--fs-*` (né nella guida né in
+`css/`): le taglie sono scritte a mano in ogni regola; da tokenizzare.
+
 ## 7c. Viaggi e incidenti (2026-11-21)
 
 Simulazione su 1130 destinazioni (20 partite) + 160 viaggi reali: un incidente è quasi sempre lieve
