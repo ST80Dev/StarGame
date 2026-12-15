@@ -42,12 +42,8 @@
     /* Le risorse vengono prese dalla colonia origine della flotta. */
     const payerKey = fleet ? fleet.ownerColonyKey : g.homePlanetKey;
     const payer = g.colonies[payerKey];
-    const stock = payer ? payer.stock : { met: 0, en: 0, food: 0, water: 0 };
-    const canPay =
-      (stock.met   || 0) >= totalCost.met   &&
-      (stock.en    || 0) >= totalCost.en    &&
-      (stock.water || 0) >= totalCost.water &&
-      (stock.food  || 0) >= totalCost.food;
+    /* Senza payer lo stock è vuoto (come prima): copre solo un costo nullo. */
+    const canPay = ORION.stock.canPay(payer || { stock: {} }, totalCost);
     return {
       totalCost: totalCost, mul: mul, homeInTrouble: homeInTrouble,
       payerKey: payerKey, payer: payer, canPay: canPay,
@@ -86,9 +82,7 @@
       }
     }
     /* Deduce dal payer (colonia origine della flotta). */
-    ['met', 'en', 'water', 'food'].forEach(function (k) {
-      info.payer.stock[k] = Math.max(0, (info.payer.stock[k] || 0) - info.totalCost[k]);
-    });
+    ORION.stock.pay(info.payer, info.totalCost, { clamp: true });
     /* Calcola le 3 fasi e imposta l'ordine.
        Decisione #66 (refinement, sessione 2026-06-09): foundation dipende solo
        dal pianeta (grandezza+ostilità via colCost.impulsi §6.2), NON dal viaggio.
@@ -114,9 +108,7 @@
     });
     if (!r.ok) {
       /* Rollback risorse. */
-      ['met', 'en', 'water', 'food'].forEach(function (k) {
-        info.payer.stock[k] = (info.payer.stock[k] || 0) + info.totalCost[k];
-      });
+      ORION.stock.refund(info.payer, info.totalCost);
       /* Fix rollback completo sessione 2026-06-09: se abbiamo imbarcato coloni
          in questo doColonize (reqLoad > 0), embarkPop ha già sottratto la pop
          dalla colonia origine + attivato la Diaspora. Se setOrder fallisce,
@@ -165,10 +157,10 @@
     const colony = battle.colonyKey ? g.colonies[battle.colonyKey] : null;
     if (!colony) return { ok: false, reason: 'Il tributo è disponibile solo per gli assedi alle colonie' };
     const cost = siegeTributeCost(battle);
-    if ((colony.stock.met || 0) < cost.met || (colony.stock.en || 0) < cost.en) {
+    if (!ORION.stock.canPay(colony, cost)) {
       return { ok: false, reason: 'Risorse insufficienti per il tributo' };
     }
-    colony.stock.met -= cost.met; colony.stock.en -= cost.en;
+    ORION.stock.pay(colony, cost);
     battle.status = 'done';
     g.battles = (g.battles || []).filter(function (b) { return b !== battle; });
     let truceI = 0;

@@ -17,7 +17,7 @@ function load(rel) {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
   return eval('(function(globalThis, window){' + src + '\nreturn globalThis.ORION;})')(root, root);
 }
-load('js/rng.js'); load('js/utils.js'); load('js/system.js'); load('js/planet.js'); load('js/station.js');
+load('js/rng.js'); load('js/utils.js'); load('js/stock.js'); load('js/system.js'); load('js/planet.js'); load('js/station.js');
 const ORION = load('js/anomaly.js'); load('js/fleet-target.js');
 const A = ORION.anomaly;
 

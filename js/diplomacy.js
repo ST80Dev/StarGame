@@ -561,6 +561,12 @@
   /* M11 Fase B (decisione #94) — pagamento tributo distribuito sulle colonie
      in proporzione agli stock. Recovery-friendly (#22): se una risorsa va a
      zero su una colonia non rompe nulla (i flussi M05/§7.4 la riassestano). */
+  /* NOTA (Revisione 2026, D1): payTribute/receiveTribute e i controlli di
+     capienza dei tributi leggono/scrivono colony.met / colony.en invece di
+     colony.stock.*: il pagamento distribuito non scala nulla e il tributo
+     ricevuto finisce in un campo che il resto del gioco non legge (idem
+     game.capitalKey, che non esiste: le capitali sono in game.capitals).
+     Correggerlo cambia gli esiti → decisione di gameplay, non refactor. */
   function payTribute(game, met, en) {
     if (!game || !game.colonies) return;
     const keys = Object.keys(game.colonies);

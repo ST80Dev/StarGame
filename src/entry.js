@@ -7,6 +7,7 @@ import '../js/rng.js';
 import '../js/utils.js';
 import '../js/sim-config.js';
 import '../js/calendar.js';
+import '../js/stock.js';
 import '../js/names.js';
 import '../js/galaxy.js';
 import '../js/fleet-marker.js';

@@ -158,9 +158,7 @@
             refundDef = def.cost || {};
             delete colony.structures[q.id];
           }
-          Object.keys(refundDef || {}).forEach(function (k) {
-            colony.stock[k] = (colony.stock[k] || 0) + Math.floor((refundDef[k] || 0) * refundRate);
-          });
+          ORION.stock.refund(colony, refundDef, refundRate);
           colony.moraleMalus = {
             amount: 0.10,
             startedAt: game.timeImpulsi,
