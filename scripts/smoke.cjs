@@ -70,6 +70,22 @@ const MIME = {
       await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     });
     await shot('02-' + name);
+    /* Sovrapposizioni: action bar e fascia d'aiuto non devono coprire le card
+       della plancia colonia né toccarsi fra loro (fix vista pianeta). */
+    await step('sovrapposizioni ' + name, async () => {
+      const hits = await page.evaluate(() => {
+        const box = el => { if (!el || el.closest('[hidden]')) return null; const r = el.getBoundingClientRect(); return r.width && r.height ? r : null; };
+        const hit = (a, b) => a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const ab = box(document.querySelector('.viewport__actionbar')), hint = box(document.querySelector('.galaxy-hint'));
+        const out = hit(ab, hint) ? ['actionbar×hint'] : [];
+        document.querySelectorAll('.deck-grid > *').forEach(el => {
+          const r = box(el); const n = el.className.split(' ')[0];
+          if (hit(ab, r)) out.push('actionbar×' + n); if (hit(hint, r)) out.push('hint×' + n);
+        });
+        return out;
+      });
+      if (hits.length) throw new Error(hits.join(', '));
+    });
   }
   /* Bottoni-icona della plancia sx (viste colonie, flotte, difesa, …). */
   /* La plancia si ri-renderizza (innerHTML): ri-interroga a ogni click. */
