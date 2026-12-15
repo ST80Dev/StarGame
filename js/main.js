@@ -3927,15 +3927,25 @@ function shipReserveBox(colony, classes) {
     return '<div class="hangar-ship" title="' + escapeHtml(cls.name) + '">' +
         shipVisIcon(cls) +
         '<div class="hangar-ship__main">' +
-          '<div class="hangar-ship__top"><b>×' + n + '</b> ' + escapeHtml(cls.name) + '</div>' +
+          '<div class="hangar-ship__top"><b class="hangar-ship__count">×' + n + '</b> ' + escapeHtml(cls.name) + '</div>' +
           '<div class="hangar-ship__stats">' + shipStatChips(cls) + '</div>' +
         '</div>' +
       '</div>';
   }).filter(Boolean);
   if (!cards.length) {
-    return '<div class="hangar-reserve hangar-reserve--empty">Nessuna nave in riserva — costruiscine una qui sotto.</div>';
+    return '<div class="cantieri-empty">Nessuna nave a terra.</div>';
   }
   return '<div class="hangar-reserve">' + cards.join('') + '</div>';
+}
+
+/* Intestazione di un gruppo del blocco Cantieri & Squadre (fix UI 2026-12):
+   separa inventario (A terra / Presenti), produzione (In cantiere / In
+   addestramento) e ordine nuovo (Costruisci nuova / Nuovo equipaggio). */
+function cantieriGroupHead(label, count, title) {
+  return '<p class="cantieri-group__head"' + (title ? ' title="' + escapeHtml(title) + '"' : '') + '>' +
+    '<span class="cantieri-group__label">' + label + '</span>' +
+    (count != null ? '<span class="cantieri-group__count">' + count + '</span>' : '') +
+  '</p>';
 }
 
 function renderCantieriSection(colony, planet) {
@@ -4022,11 +4032,10 @@ function renderCantieriSection(colony, planet) {
       '<div class="cantieri-row__head">' +
         '<span class="cantieri-row__glyph" aria-hidden="true">▱</span>' +
         '<span class="cantieri-row__name">Hangar di costruzione <span class="cantieri-row__base">lvl ' + hangarLvl + '</span></span>' +
-        '<span class="cantieri-row__counter">Scafi a terra: <strong>' + sShips + '</strong></span>' +
       '</div>' +
       '<div class="cantieri-row__caps">' +
         '<span class="cantieri-cap' + cantieriCls + '" title="Build paralleli abilitati dal livello dell\'Hangar (scafi + mercantili)">Cantieri <strong>' + cantieriUse + ' / ' + buildSlots + '</strong></span>' +
-        '<span class="cantieri-cap' + portCls + '" title="Posti d\'attracco totali (attracchi + cantieri): le navi in costruzione prenotano il posto>Attracchi <strong>' + bound + ' / ' + docks + '</strong></span>' +
+        '<span class="cantieri-cap' + portCls + '" title="Posti d\'attracco totali (attracchi + cantieri): le navi in costruzione prenotano il posto">Attracchi <strong>' + bound + ' / ' + docks + '</strong></span>' +
         ((F.portMaintenance && F.portMaintenance(ORION.game, colony) > 0)
           ? '<span class="cantieri-cap" title="Manutenzione/riparazione delle navi al porto: riserva + flotte ferme qui (occupare un attracco consuma metalli). Le flotte in viaggio pagano la riserva di viaggio.">Manutenzione <strong>−' + F.portMaintenance(ORION.game, colony).toFixed(2) + ' ' + resIcon('met') + '/' + iU() + '</strong></span>'
           : '') +
@@ -4035,7 +4044,14 @@ function renderCantieriSection(colony, planet) {
           : '') +
         techHtml +
       '</div>' +
-      shipReserveBox(colony, classes);
+      '<div class="cantieri-group cantieri-group--owned">' +
+        cantieriGroupHead('A terra', sShips, 'Scafi pronti al porto di questa colonia') +
+        shipReserveBox(colony, classes) +
+      '</div>';
+    /* In cantiere: scafi + mercantili in produzione. Gruppo nascosto se vuoto
+       (il chip "Cantieri n / m" dice già che sono liberi). */
+    const nInYard = queue.length + mercQueue.length;
+    if (nInYard) html += '<div class="cantieri-group cantieri-group--queue">' + cantieriGroupHead('In cantiere', nInYard, 'Produzione in corso (annulla = rimborso 50%)');
     queue.forEach(function (q, idx) {
       const qKind = q.kind || 'explorer';
       const qCls = (F.getClass && F.getClass(qKind)) || { name: 'Scafo esploratore', glyph: '▱' };
@@ -4069,6 +4085,7 @@ function renderCantieriSection(colony, planet) {
         '<button class="btn btn--mini btn--icon-only struct-item__cancel" data-cancel-merc="' + idx + '" type="button" title="Annulla (rimborso 50%)" aria-label="Annulla">' + uiIcon('close', 'pink') + '</button>' +
       '</div>';
     });
+    if (nInYard) html += '</div>';
 
     /* Picker classe nave in stile gioco (sostituisce il <select> nativo,
        richiesta utente 2026-06-26): trigger con icona SVG + menu di card
@@ -4098,13 +4115,17 @@ function renderCantieriSection(colony, planet) {
     }).join('');
 
     const buildAttrs = buildEnabled ? '' : (' disabled title="' + escapeHtml(blockReason) + '"');
-    html += '<div class="cantieri-row__build">' +
-      '<details class="ship-picker">' +
-        '<summary class="ship-picker__trigger" aria-label="Scegli classe nave da costruire">' +
+    /* Costruisci nuova (fix UI 2026-12): il selettore è un campo di scelta
+       (cornice tratteggiata, icona piccola, ⌄), senza le chip caratteristiche
+       che lo facevano sembrare una nave posseduta: le chip restano nel menu. */
+    html += '<div class="cantieri-new">' +
+      cantieriGroupHead('Costruisci nuova', null, 'Scegli la classe, poi avvia la costruzione') +
+      '<div class="cantieri-row__build">' +
+      '<details class="ship-picker ship-picker--field">' +
+        '<summary class="ship-picker__trigger" aria-label="Scegli classe nave da costruire" title="Scegli classe nave">' +
           shipVisIcon(pickedCls) +
           '<span class="ship-picker__main">' +
             '<span class="ship-picker__label">' + escapeHtml(pickedCls.name) + '</span>' +
-            '<span class="ship-picker__stats hangar-ship__stats">' + shipStatChips(pickedCls) + '</span>' +
           '</span>' +
           '<span class="ship-picker__caret ui-icon ui-icon--soft" aria-hidden="true">' + (ORION.icon ? ORION.icon('chevronRight') : '▸') + '</span>' +
         '</summary>' +
@@ -4112,9 +4133,9 @@ function renderCantieriSection(colony, planet) {
       '</details>' +
       '<div class="cantieri-row__buildbar">' +
         '<span class="cantieri-row__cost">' + costStr(pickedCls.cost) + ' · ' + effShipTime + ' ' + iU() + (techBonus > 0 ? ' <span class="cantieri-row__base">(' + pickedCls.time + ' base)</span>' : '') + '</span>' +
-        '<button class="btn btn--mini" data-build-ship type="button"' + buildAttrs + '>+ Costruisci</button>' +
+        '<button class="btn btn--mini btn--primary" data-build-ship type="button"' + buildAttrs + '>+ Costruisci</button>' +
       '</div>' +
-    '</div></div>';
+    '</div></div></div>';
   }
 
   if (hasAcademy) {
@@ -4163,6 +4184,9 @@ function renderCantieriSection(colony, planet) {
        riposo qui — quelli imbarcati o in missione appartengono concettualmente
        alla flotta che li trasporta, visibili nel Roster Equipaggi d'impero
        (sidebar sx "Equipaggi" + vista centrale espansa). */
+    html += '<div class="cantieri-group cantieri-group--owned">' +
+      cantieriGroupHead('Presenti', crews.length, 'Equipaggi a riposo su questa colonia');
+    if (!crews.length) html += '<div class="cantieri-empty">Nessun equipaggio a riposo qui.</div>';
     if (crews.length) {
       html += '<ul class="crew-roster">';
       crews.forEach(function (c) {
@@ -4182,6 +4206,8 @@ function renderCantieriSection(colony, planet) {
         '</div>';
       }
     }
+    html += '</div>';
+    if (queue.length) html += '<div class="cantieri-group cantieri-group--queue">' + cantieriGroupHead('In addestramento', queue.length, 'Addestramenti in corso (annulla = rimborso 50%)');
     queue.forEach(function (q, idx) {
       const total = q.totalTime || effCrewTime;
       const remain = Math.max(0, q.duration | 0);
@@ -4195,13 +4221,16 @@ function renderCantieriSection(colony, planet) {
         '<button class="btn btn--mini btn--icon-only struct-item__cancel" data-cancel-crew="' + idx + '" type="button" title="Annulla (rimborso 50%)" aria-label="Annulla">' + uiIcon('close', 'pink') + '</button>' +
       '</div>';
     });
-    html += '<div class="cantieri-row__build">' +
+    if (queue.length) html += '</div>';
+    html += '<div class="cantieri-new">' +
+      cantieriGroupHead('Nuovo equipaggio', null, 'Addestra un equipaggio esploratore') +
+      '<div class="cantieri-row__build cantieri-row__buildbar">' +
       '<span class="cantieri-row__cost">' + costStr(crewCost) + ' · ' + effCrewTime + ' ' + iU() + (techBonus2 > 0 ? ' <span class="cantieri-row__base">(' + crewTime + ' base)</span>' : '') + '</span>' +
-      '<button class="btn btn--mini" data-build-crew type="button"' +
+      '<button class="btn btn--mini btn--primary" data-build-crew type="button"' +
         ((payOk && !crewCapFull) ? '' : ' disabled') +
         (crewCapFull ? ' title="Accademia satura (' + activeCrew + '/' + trainSlots + ') — potenzia l\'Accademia per addestrare più equipaggi in parallelo"' : '') +
         '>+ Equipaggio</button>' +
-    '</div></div>';
+    '</div></div></div>';
   }
 
   html += '</div>';

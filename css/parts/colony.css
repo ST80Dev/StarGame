@@ -48,6 +48,59 @@
 }
 .cantieri-row__buildbar .btn { flex: 0 0 auto; white-space: nowrap; }
 
+/* Gruppi del blocco Cantieri & Squadre (fix UI 2026-12): tre sezioni
+   distinte — inventario posseduto (A terra / Presenti), produzione in corso
+   (In cantiere / In addestramento), ordine nuovo (Costruisci nuova / Nuovo
+   equipaggio). Intestazione mini UPPER (UI_GUIDE §2) + conteggio in pill. */
+.cantieri-group { margin: 0 0 9px; }
+.cantieri-group__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 5px;
+  font-family: var(--font-display);
+  font-size: 0.70rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c-text-soft);
+}
+.cantieri-group__count {
+  font-family: var(--font-data);
+  font-size: 0.74rem;
+  letter-spacing: 0;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--c-border);
+  color: var(--c-text);
+  line-height: 1.5;
+}
+.cantieri-empty {
+  font-size: 0.78rem;
+  color: var(--c-text-faint);
+  padding: 2px 0 2px 2px;
+}
+/* Ordine nuovo: separato dal resto con un divisore, in fondo al blocco. */
+.cantieri-new {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--c-border);
+}
+.cantieri-new .cantieri-row__build { margin-top: 0; }
+/* Selettore classe come CAMPO di scelta (non come nave posseduta): cornice
+   tratteggiata senza riempimento, icona piccola, freccia ⌄ in evidenza. */
+.ship-picker--field .ship-picker__trigger {
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px dashed var(--c-border-strong);
+}
+.ship-picker--field .ship-picker__trigger .hangar-ship__ico { font-size: 1.05em; }
+.ship-picker--field .ship-picker__label { font-weight: 500; }
+.ship-picker--field .ship-picker__caret {
+  font-size: 1.05em;
+  color: var(--c-accent);
+}
+
 /* Decisione #41: capacità Hangar (cantieri + attracchi) + chip tecnici */
 .cantieri-row__caps {
   display: flex;
@@ -92,22 +145,13 @@
   gap: 7px;
   margin: 2px 0 9px;
 }
-.hangar-reserve--empty {
-  display: block;
-  font-size: 0.82em;
-  color: var(--c-muted, var(--c-text-soft));
-  padding: 7px 9px;
-  border: 1px dashed rgb(var(--c-violet-rgb) / 0.28);
-  border-radius: 9px;
-  background: rgb(var(--c-violet-rgb) / 0.05);
-}
 .hangar-ship {
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 8px 10px;
-  background: rgb(var(--c-surface-rgb, 34 46 86) / 0.55);
-  border: 1px solid rgb(var(--c-violet-rgb) / 0.22);
+  background: rgb(var(--c-surface-rgb, 34 46 86) / 0.9);
+  border: 1px solid var(--c-border);
   border-radius: 10px;
   min-width: 0;
 }
@@ -131,6 +175,17 @@
   font-weight: 700;
   color: #fff;
   margin-right: 2px;
+}
+/* Conteggio posseduto in evidenza (fix UI 2026-12). */
+.hangar-ship__count {
+  display: inline-block;
+  font-size: 0.95rem;
+  padding: 0 6px;
+  margin-right: 4px;
+  border-radius: 999px;
+  background: rgb(var(--c-accent-rgb) / 0.14);
+  border: 1px solid rgb(var(--c-accent-rgb) / 0.4);
+  line-height: 1.35;
 }
 .hangar-ship__stats {
   display: flex;
