@@ -390,6 +390,101 @@ nessun "dettaglio nuovo", scelta coerente con la priorità alle prestazioni.
 - Le lune di tipo `luna` a lato pieno restano lo shader più caro (ciclo dei 16 crateri); a dimensione reale (≤ 200 px) è
   trascurabile.
 
+## 7f. Fase 4 — passo C: mappa galassia fluida e leggera (2026-12-15)
+
+**Indicazione dell'utente:** prestazioni grafiche (fluida, nitida, reattiva, leggera) prima del realismo. Difetti noti:
+etichette delle regioni sovrapposte, colori delle regioni troppo saturi.
+
+**Ambiente di misura:** come §7d/§7e — Chromium headless, Xeon 2,3 GHz 4 core; il canvas 2D è rasterizzato da Skia su
+**SwiftShader** (GPU emulata sulla CPU). I tempi di rasterizzazione sovrastimano molto quelli di una GPU vera (ogni passata a
+tutto schermo costa ~10 ms a DPR 2): contano i rapporti prima/dopo e le misure che non dipendono dalla GPU (ridisegni,
+operazioni per frame, tempo JS). Nessuna misura su GPU vera né su tablet. Script: `scripts/bench-galaxy.cjs [--dpr 1|2]
+--compact` (canvas della mappa 1156×926 CSS a 1920×1080), `scripts/shots-galaxy.cjs --tag prima|dopo` (seme fisso
+`orion-fase4`). Due esecuzioni per configurazione, intervalli = min–max delle mediane; inquadrature lontana (galassia
+intera) / media (3×) / vicina (8×).
+
+| Misura (1920×1080) | Prima (`main`) | Dopo C |
+|---|---|---|
+| JS per frame, lontana / media / vicina | 0,5–0,9 / 0,2–0,4 / 0,1 ms | 0,2–0,3 / 0,2 / 0,1 ms |
+| JS + rasterizzazione, DPR 1 ¹ | 5,6–8,7 / 2,3–3,7 / 1,4–2,8 ms | 2,2–2,4 / 0,8–0,9 / 0,9–1,0 ms |
+| JS + rasterizzazione, DPR 2 ¹ | 13,6–25,9 / 17,2–35,0 / 28,2–37,5 ms | **4,2–5,3 / 2,1–2,5 / 2,2–2,8 ms** |
+| gradienti per frame (lontana) | 36–46 | 0 |
+| `shadowBlur` per frame (media/vicina) | 3–6 | 0 |
+| `fillText`/`strokeText` per frame | 6–24 | 0 (testo pre-renderizzato) |
+| ridisegni in 20 Impulsi a mappa ferma, lontana / media | 20 / 20 | **1 / 2** |
+| ridisegni in 2 s **a riposo** (nessun input, tempo fermo, partita a ~400 Ι) ² | **19–26** | **0** |
+| pan (40 passi) / zoom rotella (16 passi) | 1 ridisegno per evento, 0,3–0,4 ms JS | uguale |
+| long task durante i gesti | nessuno | nessuno |
+| bundle iniziale | 1.314,23 kB (gzip 406,13) | 1.318,31 kB (gzip 408,00) |
+
+¹ `render()` seguito dalla lettura di 1 px, che obbliga a eseguire i comandi 2D accodati. Molto rumoroso in SwiftShader.
+² In headless il rAF è rallentato; in un browser vero il loop girava a ~60 ridisegni/s.
+
+**Cosa costava davvero** (scomposizione per livello, DPR 2, togliendo un `_draw*` alla volta):
+- [Certo] **Nebulose ~75–85% della rasterizzazione** (fino a 6 gradienti radiali grandi quanto lo schermo). Contributo
+  all'immagine misurato: in media **1–1,5 livelli di alpha su 255** (massimo 3–10), cioè invisibile. Provato anche un livello
+  a 1/8 di risoluzione riportato a schermo con un `drawImage`: in SwiftShader costava uguale (la passata a tutto schermo resta).
+- [Certo] **Loop rAF continui nascosti**, contrari alla regola "render on-demand": `render()` richiedeva un altro frame
+  finché c'era una flotta IA rilevata in transito, una rotta commerciale visibile, un'incursione o il picker flotta attivo.
+  Le flotte IA si muovono per Impulsi, non nel tempo reale: ridisegnava frame identici. Le rotte avevano un tratteggio
+  scorrevole e una pulsazione, le incursioni e il picker una pulsazione.
+- [Certo] Un ridisegno completo a ogni Impulso da `persistGame` (`js/main.js`), anche senza cambi visibili.
+- Il JS (0,1–1 ms) non è mai stato il collo di bottiglia.
+
+**Cancello di decisione.**
+- *(a) Canvas 2D ottimizzato* — scelto. Il JS è già sotto 1 ms; il costo è rasterizzazione di pochi elementi decorativi e
+  ridisegni inutili, entrambi eliminabili senza cambiare tecnologia. Bundle +4 kB, nessuna dipendenza, rischio basso
+  (stesso codice di picking, input, camera, popup flotta).
+- *(b) WebGL2 diretto* — scartato. Avrebbe senso per migliaia di sprite o effetti a shader; qui ci sono ~200 nodi e qualche
+  centinaio di tratti. Servirebbe riscrivere i ~1.650 righe di `_draw*` più un sistema di testo (atlante/SDF), con rischio alto
+  su etichette e overlay, per un guadagno che dopo (a) è sotto il millisecondo per frame.
+- *(c) PixiJS v8* — scartato per la stessa ragione, in più ~118 kB gzip e 55–85 ms di init (§7d/§7e).
+- [Certo] **`pixi.js` non era importato da nessun file**: tolto da `package.json` e `package-lock.json` su richiesta
+  dell'utente (2026-12-17). Bundle identico (stesso hash), test e smoke verdi. Se un passo futuro (system-view) volesse
+  PixiJS, va reinstallato.
+
+**Cosa è cambiato** (`js/galaxy-map.js`; in `js/main.js` una riga: `persistGame` chiama `requestRefresh` invece di
+`requestRender`).
+- *Ridisegno solo se cambia qualcosa.* `requestRender()` resta il ridisegno sicuro (camera, input, selezione, resize);
+  `requestRefresh()` (dopo un Impulso) esegue gli stessi `_draw*` su un "contesto a hash" che non rasterizza (stato e
+  `measureText` passano al contesto vero, le operazioni di disegno finiscono solo in un hash FNV a 1/64 px) e ridisegna solo
+  se l'hash è diverso da quello dell'ultimo refresh. Verificato: in 120 Impulsi (inizio partita, partita avanzata con flotte
+  IA in transito, vista vicina) 77 ridisegni saltati e **0 differenze di pixel** fra l'immagine lasciata dal refresh e un
+  ridisegno forzato.
+- *Nessun loop rAF.* Tolti i quattro loop; rotte commerciali, incursioni e picker sono statici (alpha fissa a metà della
+  vecchia pulsazione, tratteggio fermo). La cache delle rotte si ricalcola una volta per Impulso invece che ogni 400 ms.
+- *Niente nebulose, niente glow.* Nebulose non più disegnate (generate ancora per non spostare polvere e stelle, stesso RNG);
+  stelle decorative senza bloom né spicchi sfumati (un punto e una croce sottile); polvere raggruppata per tinta e alpha (~10
+  riempimenti invece di ~350); tolti i `shadowBlur` (arco di pericolo dei nodi, fenomeni, capitali nella vista Imperi).
+- *Etichette senza sovrapposizioni.* Testo pre-renderizzato in piccoli canvas alla risoluzione del DPR (cache svuotata
+  all'arrivo dei webfont; nomi dei sistemi a passi di 1 px). Piazzamento con priorità a ogni frame: selezionato > puntatore >
+  origine > colonie > regioni > altri sistemi (le regioni scendono sotto i sistemi quando lo zoom le ha quasi fatte
+  sparire). Ogni etichetta prova più posizioni (sistema: sotto, sopra, a sinistra — a destra ci sono i quadratini delle
+  civiltà; regione: baricentro, sopra, sotto) ed evita anche i nodi; se non c'è posto non viene disegnata. Su 72
+  inquadrature (12 rotazioni × 6 zoom, tutti i sistemi rilevati) **0 sovrapposizioni**; con la geometria di prima, 5 coppie
+  di etichette di regione sovrapposte già a vista intera. Le etichette di regione ora stanno sopra tutte le sacche.
+  Controllo aggiunto allo smoke (`etichette galassia`, tre zoom).
+- *Colori.* Tinte delle regioni smorzate (saturazione ~30–40%, luminosità simile) e tratti un po' più tenui; etichette di
+  regione su riquadro grigio del pannello con testo neutro (`#e8edf2` / `#aab4bf`), la tinta solo come barra e bordo.
+- *Bug di resa corretto:* l'insieme dei sistemi con colonia conteneva id stringa interrogati con id numerici, quindi
+  l'anello delle colonie secondarie e il loro nome sempre visibile non comparivano mai. Ora compaiono.
+
+Screenshot (stesso seme, 1920×1080, solo il riquadro della mappa, PNG a 256 colori): `docs/fase4/galassia-prima-*.png` e
+`galassia-dopo-*.png`, inquadrature `lontana`, `intermedia` (1,5×: regioni e sistemi insieme), `media` (3×), `vicina` (8×).
+
+**Rischi / non fatto.**
+- [Certo] Nessuna misura su GPU vera né su tablet. [Probabile] Su GPU vera il guadagno di rasterizzazione è minore in
+  assoluto (le nebulose costavano meno di 10 ms), ma restano i ridisegni evitati e i loop tolti, che non dipendono dalla GPU.
+- [Probabile] Prima i loop continui "coprivano" eventuali cambi di stato senza `requestRender`: ora un cambio fuori dagli
+  Impulsi e senza richiesta esplicita resterebbe invisibile fino al prossimo input. Le azioni del giocatore in `main.js`
+  chiamano già `requestRender` o `persistGame`; non ho trovato casi scoperti, ma non li ho verificati uno per uno.
+- Il refresh costa il JS di un render (0,2–1 ms) a ogni Impulso anche quando salta il disegno.
+- Cambio d'aspetto voluto: niente nebulose, niente bagliori, rotte e incursioni ferme (prima pulsavano). Le sacche delle
+  regioni, più tenui, si distinguono meno fra loro; l'etichetta porta la tinta.
+- Durante il gesto di zoom le etichette dei sistemi cambiano corpo a scatti di 1 px e possono comparire/sparire quando il
+  piazzamento cambia (nessuna dissolvenza fra un frame e l'altro).
+- Non toccati: popup flotta, picking, doppio clic, vista Imperi (heatmap), system-view.
+
 ## 8. Decisioni utente (2026-11-20)
 
 1. **B3 (Iperguida IA):** ✅ correggere — `tempoLeg` riceve il moltiplicatore come parametro; le IA non beneficiano più della tech del giocatore. Cambio di gameplay accettato.
