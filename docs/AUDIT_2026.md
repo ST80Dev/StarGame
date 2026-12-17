@@ -417,8 +417,9 @@ intera) / media (3×) / vicina (8×).
   centinaio di tratti. Servirebbe riscrivere i ~1.650 righe di `_draw*` più un sistema di testo (atlante/SDF), con rischio alto
   su etichette e overlay, per un guadagno che dopo (a) è sotto il millisecondo per frame.
 - *(c) PixiJS v8* — scartato per la stessa ragione, in più ~118 kB gzip e 55–85 ms di init (§7d/§7e).
-- [Certo] **`pixi.js` non è importato da nessun file** (`package.json` lo elenca ancora): si può togliere. Decisione
-  all'utente; la system-view, l'unica altra candidata, è un Canvas 2D dello stesso tipo.
+- [Certo] **`pixi.js` non era importato da nessun file**: tolto da `package.json` e `package-lock.json` su richiesta
+  dell'utente (2026-12-17). Bundle identico (stesso hash), test e smoke verdi. Se un passo futuro (system-view) volesse
+  PixiJS, va reinstallato.
 
 **Cosa è cambiato** (`js/galaxy-map.js`; in `js/main.js` una riga: `persistGame` chiama `requestRefresh` invece di
 `requestRender`).
