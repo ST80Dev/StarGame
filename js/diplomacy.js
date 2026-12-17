@@ -555,32 +555,50 @@
     }
   }
 
-  /* M11 Fase B (decisione #94) — pagamento tributo distribuito sulle colonie
-     in proporzione agli stock. Recovery-friendly (#22): se una risorsa va a
-     zero su una colonia non rompe nulla (i flussi M05/§7.4 la riassestano). */
-  /* NOTA (Revisione 2026, D1): payTribute/receiveTribute e i controlli di
-     capienza dei tributi leggono/scrivono colony.met / colony.en invece di
-     colony.stock.*: il pagamento distribuito non scala nulla e il tributo
-     ricevuto finisce in un campo che il resto del gioco non legge (idem
-     game.capitalKey, che non esiste: le capitali sono in game.capitals).
-     Correggerlo cambia gli esiti → decisione di gameplay, non refactor. */
+  /* M11 Fase B (decisione #94) — tributi in uscita/entrata sulle risorse vere
+     delle colonie (colony.stock.met/en). Corretto nella Revisione 2026: prima
+     leggevano/scrivevano colony.met/en (campi inesistenti), quindi ogni
+     accettazione a pagamento veniva rifiutata e il tributo dei vassalli
+     finiva in un campo morto. */
+  function tributeColonies(game) {
+    const cols = (game && game.colonies) || {};
+    return Object.keys(cols).map(function (k) { return cols[k]; })
+      .filter(function (c) { return c && c.colonized && c.stock; });
+  }
+  /* Disponibilità totale di metallo/energia sulle colonie del giocatore. */
+  function tributeCapacity(game) {
+    let met = 0, en = 0;
+    tributeColonies(game).forEach(function (c) {
+      met += Math.max(0, c.stock.met || 0);
+      en += Math.max(0, c.stock.en || 0);
+    });
+    return { met: met, en: en };
+  }
+  function canPayTribute(game, met, en) {
+    const cap = tributeCapacity(game);
+    return cap.met >= (met || 0) && cap.en >= (en || 0);
+  }
+  /* Pagamento distribuito sulle colonie in proporzione agli stock (floor),
+     resto assegnato in ordine alle colonie con margine. Recovery-friendly
+     (#22): nessuna colonia va sotto zero; se l'importo supera il totale si
+     paga fino a esaurimento. */
   function payTribute(game, met, en) {
-    if (!game || !game.colonies) return;
-    const keys = Object.keys(game.colonies);
-    if (!keys.length) return;
-    const colonies = keys.map(function (k) { return game.colonies[k]; });
+    const colonies = tributeColonies(game);
+    if (!colonies.length) return;
     function distrib(amount, prop) {
-      if (amount <= 0) return;
-      let tot = 0;
-      colonies.forEach(function (c) { tot += Math.max(0, c[prop] || 0); });
+      if (!(amount > 0)) return;
+      const avail = colonies.map(function (c) { return Math.max(0, c.stock[prop] || 0); });
+      const tot = avail.reduce(function (a, b) { return a + b; }, 0);
       if (tot <= 0) return;
-      let paid = 0;
+      const due = Math.min(amount, tot);
+      const share = avail.map(function (a) { return Math.floor(due * a / tot); });
+      let rest = due - share.reduce(function (a, b) { return a + b; }, 0);
+      for (let i = 0; i < colonies.length && rest > 0; i++) {
+        const extra = Math.min(rest, avail[i] - share[i]);
+        share[i] += extra; rest -= extra;
+      }
       colonies.forEach(function (c, i) {
-        const share = (i === colonies.length - 1)
-          ? Math.max(0, amount - paid)
-          : Math.round(amount * Math.max(0, c[prop] || 0) / tot);
-        c[prop] = Math.max(0, (c[prop] || 0) - share);
-        paid += share;
+        if (share[i] > 0) { const cost = {}; cost[prop] = share[i]; ORION.stock.pay(c, cost, { clamp: true }); }
       });
     }
     distrib(met, 'met'); distrib(en, 'en');
@@ -695,9 +713,8 @@
   }
 
   /* M11 (decisione #95) — Tick dei vassalli: tributo + ribellione.
-     - Tributo: ogni VASSAL_TRIBUTE_EVERY_I dal lastTributeAt, depositato
-       sulla colonia principale del giocatore (capitale se esiste, altrimenti
-       prima per chiave).
+     - Tributo: ogni VASSAL_TRIBUTE_EVERY_I dal lastTributeAt, accreditato
+       alla colonia pagatrice del giocatore (stock.payerKey).
      - Ribellione: check su disposizione molto bassa, cadenza PROACTIVE.
        Le buone non si ribellano per guerra (gate in evaluate: non possono
        essere vassallizzate). Le neutrali si AFFRANCANO (release self,
@@ -807,23 +824,14 @@
   }
 
   /* M11 (decisione #95) — Tributo IN ENTRATA dal vassallo al giocatore.
-     Inverso di payTribute. Deposita sulla capitale (`game.capitalKey`) o
-     sulla prima colonia per chiave. */
+     Accreditato alla colonia che paga/riceve per l'Impero (stock.payerKey:
+     capitale del gruppo natale, poi prima colonia operativa), la stessa dei
+     dispacci. */
   function receiveTribute(game, met, en) {
-    if (!game || !game.colonies) return;
-    const keys = Object.keys(game.colonies);
-    if (!keys.length) return;
-    let targetKey = null;
-    if (game.capitalKey && game.colonies[game.capitalKey]) {
-      targetKey = game.capitalKey;
-    } else {
-      keys.sort();
-      targetKey = keys[0];
-    }
-    const colony = game.colonies[targetKey];
-    if (!colony) return;
-    colony.met = (colony.met || 0) + (met || 0);
-    colony.en = (colony.en || 0) + (en || 0);
+    const key = ORION.stock.payerKey(game);
+    const colony = key ? game.colonies[key] : null;
+    if (!colony || !colony.stock) return;
+    ORION.stock.refund(colony, { met: met || 0, en: en || 0 });
   }
 
   function tickBetrayals(game, events, now) {
@@ -1025,10 +1033,7 @@
       if (!game.colonies) {
         return { ok: false, reason: 'Impossibile verificare le risorse.' };
       }
-      const colonies = Object.keys(game.colonies).map(function (k) { return game.colonies[k]; });
-      let totMet = 0, totEn = 0;
-      colonies.forEach(function (c) { totMet += c.met || 0; totEn += c.en || 0; });
-      if (totMet < (payload.met || 0) || totEn < (payload.en || 0)) {
+      if (!canPayTribute(game, payload.met, payload.en)) {
         return { ok: false, reason: 'Risorse insufficienti per inviare aiuto.' };
       }
       payTribute(game, payload.met || 0, payload.en || 0);
@@ -1047,10 +1052,7 @@
       if (!game.colonies) {
         return { ok: false, reason: 'Impossibile verificare le risorse.' };
       }
-      const colonies = Object.keys(game.colonies).map(function (k) { return game.colonies[k]; });
-      let totMet = 0, totEn = 0;
-      colonies.forEach(function (c) { totMet += c.met || 0; totEn += c.en || 0; });
-      if (totMet < (payload.met || 0) || totEn < (payload.en || 0)) {
+      if (!canPayTribute(game, payload.met, payload.en)) {
         return { ok: false, reason: 'Risorse insufficienti per pagare il tributo.' };
       }
       /* Scala il pagamento sulle colonie (proporzionale agli stock attuali). */
@@ -1108,10 +1110,7 @@
   const APPEASE_MET = 150, APPEASE_EN = 80, APPEASE_DISP = 25;
   function canAppease(game, civ) {
     if (!civ || !civ.allianceWarning) return { ok: false, reason: 'Nessun preavviso in corso.' };
-    const colonies = Object.keys(game.colonies || {}).map(function (k) { return game.colonies[k]; });
-    let totMet = 0, totEn = 0;
-    colonies.forEach(function (c) { totMet += c.met || 0; totEn += c.en || 0; });
-    if (totMet < APPEASE_MET || totEn < APPEASE_EN) {
+    if (!canPayTribute(game, APPEASE_MET, APPEASE_EN)) {
       return { ok: false, reason: 'Risorse insufficienti per il dono di buona fede.' };
     }
     return { ok: true, cost: { met: APPEASE_MET, en: APPEASE_EN } };
@@ -1193,6 +1192,7 @@
     betrayalOutlook: betrayalOutlook,
     breakPassageTreaty: breakPassageTreaty,
     payTribute: payTribute,
+    tributeCapacity: tributeCapacity,
     hasPassageTreaty: function (civ) { return !!(civ && civ.passageTreaty); },
     /* M11 residui (decisione #95) */
     isMicroCiv: isMicroCiv,

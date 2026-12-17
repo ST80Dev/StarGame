@@ -26,8 +26,8 @@
      - fleet.refuel (viveri): consumo proporzionale con carico parziale, non un costo;
      - saccheggio d'assedio (siege.applyLoot) e flussi passivi (trade, agreements):
        frazioni dello stock, non costi;
-     - diplomacy.payTribute/receiveTribute: distribuzione proporzionale su tutte le
-       colonie (vedi nota in diplomacy.js).
+     - diplomacy.payTribute: distribuzione proporzionale su tutte le colonie
+       (usa pay con clamp per colonia; receiveTribute usa payerKey + refund).
    ===================================================================== */
 'use strict';
 

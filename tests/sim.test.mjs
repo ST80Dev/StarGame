@@ -365,3 +365,53 @@ describe('disposizione/relazione: façade unica ORION.relations (passo D1)', () 
     expect(bad).toEqual([]);
   });
 });
+
+describe('tributi diplomatici sulle risorse vere (colony.stock)', () => {
+  const sum = (g) => Object.values(g.colonies).filter((c) => c.colonized && c.stock)
+    .reduce((a, c) => ({ met: a.met + (c.stock.met || 0), en: a.en + (c.stock.en || 0) }), { met: 0, en: 0 });
+  /* Due colonie: la home + una copia, per verificare la ripartizione. */
+  function twoColonies() {
+    const { O, game } = fresh('tribute-test');
+    const home = game.colonies[O.stock.payerKey(game)];
+    home.stock.met = 300; home.stock.en = 100;
+    game.colonies['zz:test'] = { colonized: true, phase: 'operational', stock: { met: 100, en: 0, food: 0, water: 0 } };
+    return { O, game, home, other: game.colonies['zz:test'] };
+  }
+  it('payTribute scala gli stock in proporzione, totale esatto', () => {
+    const { O, game, home, other } = twoColonies();
+    O.diplomacy.payTribute(game, 40, 30);
+    expect(home.stock.met).toBe(270); expect(other.stock.met).toBe(90);
+    expect(home.stock.en).toBe(70); expect(other.stock.en).toBe(0);
+  });
+  it('payTribute oltre la capienza azzera senza andare sotto zero (#22)', () => {
+    const { O, game, home, other } = twoColonies();
+    O.diplomacy.payTribute(game, 1000, 1000);
+    expect(sum(game)).toEqual({ met: 0, en: 0 });
+    expect(home.stock.met).toBe(0); expect(other.stock.en).toBe(0);
+  });
+  it('receiveTribute accredita la colonia pagatrice (stock.payerKey)', () => {
+    const { O, game, home, other } = twoColonies();
+    O.diplomacy.receiveTribute(game, 50, 20);
+    expect(home.stock.met).toBe(350); expect(home.stock.en).toBe(120);
+    expect(other.stock.met).toBe(100);
+  });
+  it('accettare un ultimatum paga davvero; senza risorse è rifiutato e non scala nulla', () => {
+    const { O, game } = twoColonies();
+    const civ = game.civs.find((c) => c.alive);
+    civ.pendingOffer = { kind: 'ultimatum', payload: { met: 60, en: 20 }, expiresAt: 1e9 };
+    expect(O.diplomacy.respondToOffer(game, civ, true, []).ok).toBe(true);
+    expect(sum(game)).toEqual({ met: 340, en: 80 });
+    civ.pendingOffer = { kind: 'ultimatum', payload: { met: 1000, en: 0 }, expiresAt: 1e9 };
+    expect(O.diplomacy.respondToOffer(game, civ, true, []).ok).toBe(false);
+    expect(sum(game)).toEqual({ met: 340, en: 80 });
+  });
+  it('il dono di buona fede (appease) è pagabile con gli stock reali', () => {
+    const { O, game } = twoColonies();
+    const civ = game.civs.find((c) => c.alive);
+    civ.allianceWarning = { since: 0 };
+    expect(O.diplomacy.canAppease(game, civ).ok).toBe(true);
+    expect(O.diplomacy.appease(game, civ, []).ok).toBe(true);
+    expect(sum(game)).toEqual({ met: 250, en: 20 });
+    expect(civ.allianceWarning).toBe(null);
+  });
+});
