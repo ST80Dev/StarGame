@@ -12,8 +12,8 @@
 2. ☐ C'è una classe esistente per questo pattern (§6)? → riusala, non duplicare
 3. ☐ Le icone usano la tinta tematica (§3)? Niente `color: var(--c-text)` su un glyph. **Niente glow** (palette Plancia)
 4. ☐ La label è appropriata per il pubblico (§4)? Sigla per badge stato, parola piena per titoli
-5. ☐ Font ≥ 0.7rem, weight ≥ 400 (§2)?
-6. ☐ Border-radius coerente (`--radius-sm` 3 / `--radius` 5 / 999 pill) (§5)?
+5. ☐ Taglia del testo da un token `--fs-*` (floor `--fs-2xs` = 0.70rem), weight ≥ 400 (§2)? **Niente `em` per il testo** (solo icone/glyph inline)
+6. ☐ **Nessun valore di scala scritto a mano** (§12): spaziature `--sp-*`, raggi `--radius-*`, livelli `--z-*`, ombre `--shadow-*`, velo dei modali `--scrim`
 7. ☐ Stato semantico riusa `is-ok/warn/crit/active/busy` (§7)?
 8. ☐ Niente CDN a runtime; librerie solo bundlate (Revisione 2026, CLAUDE.md)
 9. ☐ Tutorial: ogni concetto/sigla nuova ha una voce in `ORION.tutorial.LESSONS` (decisione #29)
@@ -88,17 +88,24 @@ Contrasto: testo tenue `#8f99a5` ≥ 4.5:1 sul pannello grigio.
 
 ### Scala (base 16px → rem)
 
-| Livello | Size | Weight | Uso |
-|---|---|---|---|
-| Titolo hero | `1.4rem` | 600 | brand, modale principale |
-| Header sezione | `0.82rem` | 600 UPPER | `.lp-section__head`, `.panel__title` |
-| Body principale | `0.88rem` | 400-600 | item roster, launcher, scheda |
-| Body compatto | `0.82rem` | 400 | label HUD risorse |
-| Sub / meta | `0.76-0.78rem` | 400 | mini-info, counter, descrizioni |
-| Badge / chip | `0.74rem` | 600 | pill stato, contatori |
-| Mini | `0.70rem` | 600 UPPER | etichette laterali (rare) |
+| Livello | Token | Size | Weight | Uso |
+|---|---|---|---|---|
+| Glyph grandi | `--fs-display` / `--fs-jumbo` | `2.4` / `3.2rem` | — | numeri e glyph di grande formato, vista vuota |
+| Titolo menu | `--fs-4xl` | `1.6rem` | 600 | titoli del menu principale |
+| Titolo hero | `--fs-3xl` | `1.4rem` | 600 | brand, modale principale |
+| Titolo vista | `--fs-2xl` | `1.2rem` | 600 | titoli di vista e di overlay |
+| Titolo blocco | `--fs-xl` | `1.05rem` | 600 | titoli di blocco, icone hero |
+| Rilievo | `--fs-lg` | `0.95rem` | 400-600 | titoli di card, valori in evidenza |
+| Body principale | `--fs-base` | `0.88rem` | 400-600 | item roster, launcher, scheda |
+| Body compatto / header sezione | `--fs-md` | `0.82rem` | 400 (600 UPPER) | label HUD risorse, `.panel__title` |
+| Sub / meta | `--fs-sm` | `0.78rem` | 400 | mini-info, counter, descrizioni |
+| Badge / chip | `--fs-xs` | `0.74rem` | 600 | pill stato, contatori |
+| Mini | `--fs-2xs` | `0.70rem` | 600 UPPER | etichette laterali (rare) |
 
-**Floor a 0.70rem.** Sotto è illeggibile su laptop. Mai sotto.
+**Floor a 0.70rem (`--fs-2xs`).** Sotto è illeggibile su laptop. Mai sotto.
+**Mai `em` per il testo**: le catene di `em` annidati moltiplicano (0.78em dentro 0.85em = 10,6 px). `em` resta
+ammesso solo per icone/glyph inline che devono seguire il testo accanto; per una sigla inline che deve restare
+relativa al numero si usa `max(var(--fs-2xs), 0.78em)` (es. `.ds-unit`).
 
 ---
 
@@ -217,25 +224,27 @@ Preferire sempre **icona + sigla** dove l'utente esperto basta; **parola piena**
 
 ## 5. Spacing, densità, geometria
 
+Valori sempre dai token di scala (§12): `--sp-N` = N × 2px.
+
 ### Gap
 
-- **Interno sezioni**: `4-6px` (compatto), `8-10px` (respiro)
-- **Tra card adiacenti**: `5-8px`
-- **Tra sezioni padre**: `10-14px`
+- **Interno sezioni**: `--sp-2`/`--sp-3` (compatto), `--sp-4`/`--sp-5` (respiro)
+- **Tra card adiacenti**: `--sp-2`…`--sp-4`
+- **Tra sezioni padre**: `--sp-5`…`--sp-7`
 
 ### Padding card
 
-- **Item compatto**: `6-7px / 8-10px` (vert/oriz)
-- **Item standard**: `7-9px / 10-12px`
-- **Card pannello**: `8-12px / 10-14px`
-- **Mai più di 14px / 16px** se non sei dentro un modale
+- **Item compatto**: `--sp-3` / `--sp-4`…`--sp-5` (vert/oriz)
+- **Item standard**: `--sp-4` / `--sp-5`…`--sp-6`
+- **Card pannello**: `--sp-4`…`--sp-6` / `--sp-5`…`--sp-7`
+- **Mai più di `--sp-7` / `--sp-8`** se non sei dentro un modale
 
 ### Border-radius
 
-- **Card piccole** (item, badge interno): `4-6px` (`var(--radius-sm)`)
-- **Pannelli grandi** (modali, sezioni): `8px` (`var(--radius)`)
-- **Chip / pill / counter**: `999px` (pill totale)
-- **Bottoni**: `4-6px` (radius-sm)
+- **Item, badge interni, bottoni, barre**: `var(--radius-sm)` (3px)
+- **Card, pannelli, input**: `var(--radius)` (5px)
+- **Modali, card grandi, riquadri di vista**: `var(--radius-lg)` (8px)
+- **Chip / pill / counter**: `var(--radius-pill)` (999px) · pallini e swatch: `var(--radius-round)` (50%)
 
 ### Bordi
 
@@ -251,12 +260,12 @@ Quando crei una sezione nuova, **prima cerca** se uno di questi pattern fa al ca
 
 | Pattern | Classe riferimento | Componenti tipici |
 |---|---|---|
-| **Section head** | `.lp-section__head` | caret · glyph colorato · titolo · counter pill |
+| **Section head** | ~~`.lp-section__head`~~ (classe morta, rimossa in S1; catalogo da rifare in S2) | caret · glyph colorato · titolo · counter pill |
 | **Item card cliccabile** | `.lp-item` · `.lp-launcher__btn` | glyph + nome + sub + badges |
 | **Badge stato** | `.lp-item__badge--{ok,warn,crit,info}` | pill colorato per stato |
 | **Chip info read-only** | `.deck-chip` · `.crumb-chip` | etichette neutre |
 | **Bottone azione** | `.btn` · `.btn--primary` · `.btn--mini` | gerarchia rispettata |
-| **Modale full-screen** | `.save-modal` · `.expedition-pick-overlay` | overlay z=200+ con backdrop blur |
+| **Modale full-screen** | `.save-modal` · `.expedition-pick-overlay` | livello `--z-modal`…`--z-alert`, fondo `var(--scrim)` + `backdrop-filter: var(--scrim-blur)` |
 | **Action bar contestuale** | `.viewport__actionbar` | bottoni sopra la scena per oggetto navigato |
 | **Helper titolo sezione** | `secTitle(glyphCls, glyph, text)` in `main.js` | sempre questo helper per nuove sezioni sx |
 | **Toast feedback** | `.save-toast` | 1.8s bottom-center per feedback discreto |
@@ -272,7 +281,7 @@ Ogni elemento "salute / stato" parla la stessa lingua. **Mai inventare** nuove t
 | Stato | Classe | Tinta | Quando |
 |---|---|---|---|
 | **OK** | `.is-ok` | `var(--c-good)` | tutto regolare |
-| **Allerta** | `.is-low` · `.is-warn` | `#f0d670` | situazione in degrado, ancora gestibile |
+| **Allerta** | `.is-low` · `.is-warn` | `var(--c-warn)` | situazione in degrado, ancora gestibile |
 | **Critico** | `.is-crit` | `var(--c-bad)` | richiede azione, fail incombente |
 | **Attivo / focus** | `.is-active` · `.is-focus` | bordo `var(--c-accent)` + `box-shadow: inset 2px 0 0 var(--c-accent)` | item selezionato |
 | **Occupato** | `.is-busy` | `opacity: 0.92` | in costruzione, in coda |
@@ -323,6 +332,42 @@ Ogni elemento "salute / stato" parla la stessa lingua. **Mai inventare** nuove t
 
 ---
 
+## 12. Token di scala (Revisione 2026, passo S1)
+
+Definiti in `css/parts/tokens-base.css` (`:root`). **Regola: mai valori di scala scritti a mano nel CSS** — taglie
+del testo, spaziature, raggi, livelli, ombre di profondità e velo dei modali passano da un token. Un valore nuovo
+si arrotonda al gradino più vicino; se nessun gradino va bene, si discute prima di aggiungerne uno.
+
+| Famiglia | Token | Valori |
+|---|---|---|
+| Testo | `--fs-2xs` `-xs` `-sm` `-md` `-base` `-lg` `-xl` `-2xl` `-3xl` `-4xl` `-display` `-jumbo` | 0.70 · 0.74 · 0.78 · 0.82 · 0.88 · 0.95 · 1.05 · 1.2 · 1.4 · 1.6 · 2.4 · 3.2 rem (§2) |
+| Spaziature | `--sp-px` · `--sp-1`…`--sp-8` · `--sp-10` `-12` `-14` | 1px · N × 2px (2…16) · 20 · 24 · 28px |
+| Lettere | `--ls-xs` `-sm` `-md` `-lg` `-xl` `-2xl` | 0.02 · 0.04 · 0.06 · 0.08 · 0.12 · 0.18em |
+| Raggi | `--radius-sm` · `--radius` · `--radius-lg` · `--radius-pill` · `--radius-round` | 3 · 5 · 8 · 999px · 50% |
+| Livelli | `--z-below` -1 · `--z-raised` 1 · `--z-scene` 2 · `--z-deck` 3 · `--z-chrome` 4 · `--z-bar` 5 · `--z-bar-top` 6 · `--z-map-ctrl` 18 · `--z-tooltip` 20 · `--z-menu` 200 · `--z-hint` 220 · `--z-cinematic` 240 · `--z-event` 250 · `--z-modal` 300 · `--z-confirm` 320 · `--z-modal-top` 330 · `--z-overlay` 350 · `--z-overlay-top` 360 · `--z-alert` 400 · `--z-popup` 1200 | ordine storico, da non riordinare |
+| Ombre | `--shadow-sm` · `--shadow-panel` · `--shadow-pop` · `--shadow-modal` | solo profondità (nero), niente glow |
+| Velo modali | `--scrim` · `--scrim-blur` | `rgb(11 14 19 / .68)` · `blur(4px)` |
+
+Eccezioni ammesse (valori letterali): `0`/`auto`; offset di layout ≥ 30px (es. spazio per le briciole, non è scala);
+`em` per icone/glyph inline; testo SVG in unità del `viewBox` (`.pm__*`); anelli e barre colorate di stato
+(`inset 2px 0 0 var(--c-accent)`, §7), che sono bordi, non ombre; sfocature dei pannelli in vetro.
+
+**Lettura da JS (canvas, Pixi).** I token sono custom property sul documento: i renderer li leggono, non li
+ricopiano. Le taglie sono in rem, quindi vanno convertite in px:
+
+```js
+const css = getComputedStyle(document.documentElement);
+const rem = parseFloat(css.fontSize);                      // 16 di default
+const fsPx = name => parseFloat(css.getPropertyValue('--fs-' + name)) * rem;   // fsPx('sm') → 12.48
+const spPx = n => parseFloat(css.getPropertyValue('--sp-' + n));               // spPx(4) → 8
+ctx.font = '600 ' + fsPx('sm') + 'px ' + css.getPropertyValue('--font-data');
+```
+
+Leggerli una volta all'avvio (e su cambio preferenze), non a ogni frame. I renderer attuali hanno ancora taglie in
+px scritte nel codice: la migrazione è del passo S2 (elenco nella PR S1).
+
+---
+
 ## Cambi futuri a questa guida
 
 Modifiche a UI_GUIDE.md vanno discusse con l'utente PRIMA di applicarle (come per le decisioni di CLAUDE.md). Aggiungere in coda al file una sezione "Storico modifiche" con data + razionale per ogni cambio sostanziale.
@@ -348,3 +393,8 @@ Modifiche a UI_GUIDE.md vanno discusse con l'utente PRIMA di applicarle (come pe
 - **2026-06-12** — Navigazione a zoom Galassia↔Sistema↔Pianeta (decisione #80). Nuovo pattern di transizione: `.is-zoom-entering` + `@keyframes zoom-fade-in` (200ms ease-out, **rispetta `prefers-reduced-motion`**) — mini-dissolvenza dell'holder che compare cambiando livello, applicata via `zoomFadeIn(holder)` in `main.js` su tutte le transizioni (scroll, bottoni, doppio-click). Durata coerente con `--transition` (§7). Nessun nuovo token, nessuna modifica agli standard esistenti. La navigazione sx (nav launcher) resta la via touch su mobile/tablet: lo scroll-in/out è **additivo**, non sostituisce i controlli esistenti.
 - **2026-11-27** — **Revisione 2026, Fase 3 — palette Plancia** (scelta utente tra 5 proposte). Grafite neutra, colore solo per stati/concetti, **nessun glow**, radius 5/3. ~1.260 colori scritti a mano nel CSS sostituiti dai token (con trasparenza e varianti scure/chiare via `color-mix`); token `-rgb` per ogni tinta; `--c-info` nuovo; alias storici (`--c-text-dim`, `--c-amber`, `--c-muted`, `--font-mono`, `--radius-md`…) definiti. Floor 0.70rem applicato (45 dichiarazioni). Marcatori d'angolo e titoli pannello neutri. `style.css` diviso in `css/parts/*.css` contigui (ordine e cascata invariati). Card Dashboard Impero: etichetta sopra il valore (niente più sovrapposizioni). Layout telefono rimosso (Fase 2).
 - **2026-11-27** — Ritocco Plancia (feedback utente): barre laterali **grigio scuro** (`#24282f`, non quasi-nero) per leggibilità; centro delle viste **blu-ardesia più chiaro** (`--c-view-rgb` 44 58 84 → bordo `--c-bg-deep-rgb` 26 34 50) al posto dello "scuro cosmico"; testo tenue alzato a `#8f99a5`; 4 livelli di luminosità ricalibrati di conseguenza.
+- **2026-12-17** — **Passo S1: token di scala** (Revisione 2026, completa la Fase 3). Nuova §12 con `--fs-*`, `--sp-*`,
+  `--ls-*`, `--radius-*` (aggiunti `--radius-lg` 8px per modali/card grandi, `--radius-pill`, `--radius-round`), `--z-*`,
+  `--shadow-*`, `--scrim`. Tutti i `css/parts/*` convertiti arrotondando al gradino più vicino (spaziature dispari: metà al
+  pari). Testo: niente più `em` (103 regole → rem; le catene davano fino a 8,3 px), floor applicato ovunque. Scrim dei
+  modali unificato. Regole CSS morte rimosse (116 regole, ~530 righe). §2 e §5 riscritte sui token; checklist §0 aggiornata.
