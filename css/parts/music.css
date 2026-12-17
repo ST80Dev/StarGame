@@ -1,5 +1,7 @@
 /* Orion Empires — Colonna sonora (js/music.js): controllo nell'header e sezione
-   nelle Preferenze. File separato per non toccare i parts esistenti. */
+   nelle Preferenze. File separato per non toccare i parts esistenti.
+   Taglie in rem dalla scala UI_GUIDE §2: dopo il merge della PR #374 (token
+   --fs-* / --sp-* / --radius-* / --z-*) vanno convertite ai token. */
 /* Override della modale Preferenze (definita in views-misc.css): scorre se è
    più alta dello schermo, ora che contiene la sezione Musica. */
 .prefs-modal__panel { max-height: calc(100vh - 36px); display: flex; flex-direction: column; }
