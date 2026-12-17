@@ -218,6 +218,9 @@ Passo D1 — semplificazione della simulazione (2026-12-15, PR su `claude/d1-sim
 - Bug preesistente trovato e **non** corretto (cambierebbe il gameplay): `diplomacy.payTribute/receiveTribute` e i
   controlli di capienza dei tributi usano `colony.met/en` invece di `colony.stock.*` (e `game.capitalKey`, inesistente):
   il tributo pagato non scala nulla, quello ricevuto finisce in un campo che nessuno legge. Decisione dell'utente.
+  ✅ Corretto (2026-12-17, approvato dall'utente): i controlli sommavano 0, quindi in realtà ogni accettazione a pagamento
+  (ultimatum, controfferta, soccorso, dono di buona fede) era **rifiutata**; ora pagamento proporzionale su `colony.stock` con
+  clamp a 0, tributo dei vassalli alla colonia di `stock.payerKey`. Golden e assedi invariati (il replay non paga né riceve tributi).
 - Misure: golden e 36 assedi invariati; verifica estesa 6 seed × 5000 Impulsi (eventi + save con cronaca) identica.
   Benchmark (stessa macchina, 3 coppie alternate, 30.000 tick): media 0,23–0,39 → 0,23–0,37 ms, p99 1,08–1,70 →
   0,97–1,65 ms: nessun peggioramento (differenza nel rumore). Righe JS: +258 nette (9 file nuovi con intestazione;
