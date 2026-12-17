@@ -234,13 +234,8 @@
     return scarcityOk(colony);
   }
 
-  function canAfford(colony, cost) {
-    const keys = Object.keys(cost || {});
-    for (let i = 0; i < keys.length; i++) {
-      if ((colony.stock[keys[i]] || 0) < cost[keys[i]]) return false;
-    }
-    return true;
-  }
+  /* API unica dei pagamenti (js/stock.js, passo D1). */
+  const canAfford = ORION.stock.canPay;
 
   /* ------------------------------------------------------------------
      TIER 2 — DECISION ENGINE

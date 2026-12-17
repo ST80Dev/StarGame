@@ -642,7 +642,7 @@
     // Decisione #38: costo/tempo del prossimo modulo escalano col livello.
     const cost = S.stepCost(def, nextLevel);
     const time = S.stepTime(def, nextLevel);
-    Object.keys(cost).forEach(function (k) { colony.stock[k] = (colony.stock[k] || 0) - cost[k]; });
+    pay(colony, cost);
     colony.queue.push({
       id: structId,
       target: check.isUpgrade ? 'upgrade' : 'build',
@@ -666,10 +666,7 @@
     if (q.target === 'demolish') return { ok: true };
     const def = root.ORION.structures.get(q.id);
     if (def && def.cost) {
-      const refund = root.ORION.structures.stepCost(def, q.toLevel || 1);
-      Object.keys(refund).forEach(function (k) {
-        colony.stock[k] = (colony.stock[k] || 0) + Math.floor(refund[k] * 0.8);
-      });
+      refund(colony, root.ORION.structures.stepCost(def, q.toLevel || 1), 0.8);
     }
     return { ok: true };
   }
@@ -749,18 +746,8 @@
     return !!(ent && (ent.level || 0) >= (lvl || 1));
   }
 
-  function canPay(colony, cost) {
-    const keys = Object.keys(cost || {});
-    for (let i = 0; i < keys.length; i++) {
-      if ((colony.stock[keys[i]] || 0) < cost[keys[i]]) return false;
-    }
-    return true;
-  }
-  function pay(colony, cost) {
-    Object.keys(cost || {}).forEach(function (k) {
-      colony.stock[k] = (colony.stock[k] || 0) - cost[k];
-    });
-  }
+  /* Pagamenti: API unica in js/stock.js (passo D1). */
+  const canPay = root.ORION.stock.canPay, pay = root.ORION.stock.pay, refund = root.ORION.stock.refund;
 
   /* M15 — conta le navi di una classe già possedute dal giocatore
      (a terra + in coda + in flotta). Usato per l'unicità della Nave
@@ -867,9 +854,7 @@
     const F = root.ORION && root.ORION.fleet;
     const cls = (entry && entry.kind && F && F.getClass) ? F.getClass(entry.kind) : null;
     const cost = (cls && cls.cost) ? cls.cost : expCfg('SHIP_COST', { met: 25, en: 12 });
-    Object.keys(cost).forEach(function (k) {
-      colony.stock[k] = (colony.stock[k] || 0) + Math.floor(cost[k] * 0.5);
-    });
+    refund(colony, cost, 0.5);
     return { ok: true };
   }
 
@@ -877,10 +862,7 @@
     ensureAssets(colony);
     if (idx < 0 || idx >= colony.assets.crewQueue.length) return { ok: false };
     colony.assets.crewQueue.splice(idx, 1);
-    const cost = expCfg('CREW_COST', { food: 12, water: 6 });
-    Object.keys(cost).forEach(function (k) {
-      colony.stock[k] = (colony.stock[k] || 0) + Math.floor(cost[k] * 0.5);
-    });
+    refund(colony, expCfg('CREW_COST', { food: 12, water: 6 }), 0.5);
     return { ok: true };
   }
 

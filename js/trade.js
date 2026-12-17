@@ -327,9 +327,7 @@
     let time = t.time;
     if (E && E.applyTechSpeed) time = E.applyTechSpeed(t.time, colony);
     /* Paga. */
-    Object.keys(t.cost).forEach(function (k) {
-      colony.stock[k] = (colony.stock[k] || 0) - t.cost[k];
-    });
+    root.ORION.stock.pay(colony, t.cost);
     ensureColonyTrade(colony);
     colony.assets.mercantileQueue.push({ tier: tier, duration: time, totalTime: time });
     return { ok: true };
@@ -342,11 +340,7 @@
     const entry = q.splice(idx, 1)[0];
     /* Rimborso 50% (recovery-friendly, come scafi/equipaggi M07). */
     const t = getTier(entry.tier);
-    if (t) {
-      Object.keys(t.cost).forEach(function (k) {
-        colony.stock[k] = (colony.stock[k] || 0) + Math.floor(t.cost[k] * 0.5);
-      });
-    }
+    if (t) root.ORION.stock.refund(colony, t.cost, 0.5);
     return { ok: true };
   }
 

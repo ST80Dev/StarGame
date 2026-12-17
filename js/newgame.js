@@ -239,7 +239,7 @@
         : null
     };
     // startDS = Data Stellare INIZIALE (epoca .00), fissa per la partita.
-    game.startDS = ORION.time.format(startOrbita * 100);
+    game.startDS = ORION.calendar.format(startOrbita * 100);
 
     // M04/M06.5: colonizza il pianeta natale (scelta esplicita se passata
     // dal menu, altrimenti homeWorld flaggato da system.js).

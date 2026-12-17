@@ -268,3 +268,100 @@ describe('vista pianeta (Fase 4)', () => {
     expect(JSON.stringify(O.save.serialize(game))).toBe(before);
   });
 });
+
+describe('pagamenti: API unica ORION.stock (passo D1)', () => {
+  const col = (s) => ({ stock: Object.assign({}, s) });
+  it('canPay: costo assente → true, colonia assente → false, confronto per voce', () => {
+    const { O } = fresh();
+    const S = O.stock;
+    expect(S.canPay(null, null)).toBe(true);
+    expect(S.canPay(null, { met: 1 })).toBe(false);
+    expect(S.canPay(col({ met: 5 }), { met: 5 })).toBe(true);
+    expect(S.canPay(col({ met: 5 }), { met: 5, en: 1 })).toBe(false);
+  });
+  it('pay: senza clamp lo stock può andare sotto zero, con clamp si ferma a 0', () => {
+    const { O } = fresh();
+    const a = col({ met: 3, en: 10 });
+    O.stock.pay(a, { met: 5, en: 4 });
+    expect(a.stock).toEqual({ met: -2, en: 6 });
+    const b = col({ met: 3 });
+    O.stock.pay(b, { met: 5, food: 1 }, { clamp: true });
+    expect(b.stock).toEqual({ met: 0, food: 0 });
+  });
+  it('refund: importo esatto senza rate, floor(costo × rate) con rate', () => {
+    const { O } = fresh();
+    const a = col({ met: 1 });
+    O.stock.refund(a, { met: 7, en: 3 });
+    expect(a.stock).toEqual({ met: 8, en: 3 });
+    O.stock.refund(a, { met: 7, en: 3 }, 0.5);
+    expect(a.stock).toEqual({ met: 11, en: 4 });
+    O.stock.refund(null, { met: 7 });          // colonia sparita: nessun effetto, nessun errore
+  });
+  it('equivalenza con le vecchie varianti (planet/station/commands) su input misti', () => {
+    const { O } = fresh();
+    const oldPay = (c, cost) => Object.keys(cost).forEach(k => { c.stock[k] = (c.stock[k] || 0) - cost[k]; });
+    const oldPayClamp = (c, cost) => { for (const k in cost) c.stock[k] = Math.max(0, (c.stock[k] || 0) - cost[k]); };
+    const oldRefund = (c, cost, r) => Object.keys(cost).forEach(k => { c.stock[k] = (c.stock[k] || 0) + Math.floor(cost[k] * r); });
+    for (let i = 0; i < 200; i++) {
+      const st = { met: (i * 7) % 23, en: (i * 5) % 17, food: (i * 3) % 11 };
+      const cost = { met: (i * 11) % 19, en: (i * 13) % 7, water: i % 4 };
+      const a = col(st), b = col(st);
+      oldPay(a, cost); O.stock.pay(b, cost); expect(b.stock).toEqual(a.stock);
+      const c = col(st), d = col(st);
+      oldPayClamp(c, cost); O.stock.pay(d, cost, { clamp: true }); expect(d.stock).toEqual(c.stock);
+      const e = col(st), f = col(st), r = [0.5, 0.7, 0.8][i % 3];
+      oldRefund(e, cost, r); O.stock.refund(f, cost, r); expect(f.stock).toEqual(e.stock);
+    }
+  });
+  it('payerKey: capitale, poi ripiego operativo (dispacci) o home (ricerca)', () => {
+    const { O, game } = fresh();
+    const home = game.homePlanetKey;
+    expect(O.stock.payerKey(game)).toBe(home);
+    expect(O.stock.payerKey(game, { fallback: 'home' })).toBe(home);
+    expect(O.dispatch.payColonyKey(game)).toBe(O.stock.payerKey(game));
+    const g2 = { colonies: { a: { colonized: true, phase: 'settling' }, b: { colonized: true } }, homePlanetKey: 'x' };
+    expect(O.stock.payerKey(g2)).toBe('b');                       // salta l'Insediamento
+    expect(O.stock.payerKey(g2, { fallback: 'home' })).toBe('a');  // home assente → prima colonizzata
+    g2.colonies.x = { colonized: false };
+    expect(O.stock.payerKey(g2, { fallback: 'home' })).toBe('x');  // home presente anche se non colonizzata (come prima)
+  });
+});
+
+describe('disposizione/relazione: façade unica ORION.relations (passo D1)', () => {
+  it('shiftDisposition: limiti espliciti, default −100..100', () => {
+    const { O } = fresh();
+    const R = O.relations;
+    const c = { disposition: 95 };
+    R.shiftDisposition(c, 10); expect(c.disposition).toBe(100);
+    R.shiftDisposition(c, 10, { max: null }); expect(c.disposition).toBe(110);
+    const d = { disposition: -95 };
+    R.shiftDisposition(d, -10, { min: null }); expect(d.disposition).toBe(-105);
+    const e = {};
+    R.shiftDisposition(e, -15, { min: null, max: null }); expect(e.disposition).toBe(-15);
+  });
+  it('raise/lowerDisposition e setRelation/ensure', () => {
+    const { O } = fresh();
+    const R = O.relations;
+    const c = { disposition: 5 };
+    R.raiseDisposition(c, 20); expect(c.disposition).toBe(20);
+    R.lowerDisposition(c, -30); expect(c.disposition).toBe(-30);
+    const d = {};
+    expect(R.ensure(d)).toBe('peace');
+    R.setRelation(d, 'war'); expect(R.relation(d)).toBe('war');
+    expect(R.disposition(d)).toBe(0);
+  });
+  it('nessuna scrittura diretta fuori dalla façade nei moduli di simulazione', () => {
+    const fs = require('fs'), path = require('path');
+    const dir = path.join(path.dirname(require.resolve('./harness.cjs')), '..', 'js');
+    const skip = new Set(['relations.js', 'main.js']);
+    const bad = [];
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.js') || skip.has(f)) continue;
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      src.split('\n').forEach((l, i) => {
+        if (/\.(disposition|relation)\s*(=[^=]|\+=|-=|\+\+|--)/.test(l)) bad.push(f + ':' + (i + 1));
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});

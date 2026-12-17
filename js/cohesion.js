@@ -257,7 +257,7 @@
         const room = -CFG.TRAVEL_PER_OWNER;                  // = 1 (positivo)
         // remaining < 0; se vogliamo non andare oltre, max delta per owner = max(CFG.TRAVEL_PER_OWNER, remaining)
         const delta = Math.max(CFG.TRAVEL_PER_OWNER, remaining);
-        civ.disposition = Math.max(-100, (civ.disposition || 0) + delta);
+        ORION.relations.shiftDisposition(civ, delta, { max: null });
         totalDelta += delta;
         touchedHere = true;
       });
@@ -276,7 +276,7 @@
       if (o.type !== 'civ') return;
       const civ = (game.civs || []).filter(function (c) { return c.id === o.id; })[0];
       if (!civ) return;
-      civ.disposition = Math.max(-100, (civ.disposition || 0) + CFG.COLONIZE_PER_OWNER);
+      ORION.relations.shiftDisposition(civ, CFG.COLONIZE_PER_OWNER, { max: null });
       n++;
     });
     return n;
@@ -292,7 +292,7 @@
       if (o.type !== 'civ' || o.id === attackedCivId) return;
       const civ = (game.civs || []).filter(function (c) { return c.id === o.id; })[0];
       if (!civ) return;
-      civ.disposition = Math.max(-100, (civ.disposition || 0) + CFG.ATTACK_PER_OTHER_OWNER);
+      ORION.relations.shiftDisposition(civ, CFG.ATTACK_PER_OTHER_OWNER, { max: null });
       n++;
     });
     return n;

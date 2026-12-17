@@ -156,22 +156,7 @@
 
   /* Colonia su cui versare le ricompense: la capitale del gruppo natale,
      altrimenti la prima colonia operativa. */
-  function payColonyKey(game) {
-    if (ORION.capital && ORION.capital.getOf && game.galaxy) {
-      const cap = ORION.capital.getOf(game, game.galaxy.homeGroupId);
-      if (cap && game.colonies[cap] && game.colonies[cap].colonized) return cap;
-    }
-    const keys = Object.keys(game.colonies || {});
-    for (let i = 0; i < keys.length; i++) {
-      const c = game.colonies[keys[i]];
-      if (c && c.colonized && c.phase !== 'settling') return keys[i];
-    }
-    for (let i = 0; i < keys.length; i++) {
-      const c = game.colonies[keys[i]];
-      if (c && c.colonized) return keys[i];
-    }
-    return null;
-  }
+  function payColonyKey(game) { return ORION.stock.payerKey(game); }   // js/stock.js (D1)
 
   /* Flotta del giocatore presente in un sistema (arrivata, non in transito). */
   function playerFleetAt(game, sysId) {
@@ -193,7 +178,7 @@
 
   function clampDisp(civ, delta) {
     if (!civ) return;
-    civ.disposition = Math.max(-100, Math.min(100, (civ.disposition || 0) + delta));
+    ORION.relations.shiftDisposition(civ, delta);
   }
 
   function addReputation(game, delta, source, label) {

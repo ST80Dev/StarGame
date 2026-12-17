@@ -208,14 +208,10 @@
   /* ------------------------------------------------------------------
      Costruzione remota da una colonia (decisione: scelta utente #2).
      ------------------------------------------------------------------ */
-  function colonyCanPay(colony, cost) {
-    if (!colony || !colony.stock) return false;
-    for (var k in cost) if ((colony.stock[k] || 0) < cost[k]) return false;
-    return true;
-  }
-  function colonyPay(colony, cost) {
-    for (var k in cost) colony.stock[k] = Math.max(0, (colony.stock[k] || 0) - cost[k]);
-  }
+  /* API unica dei pagamenti (js/stock.js, passo D1): le stazioni pagano
+     con clamp a 0. */
+  function colonyCanPay(colony, cost) { return ORION.stock.canPay(colony, cost); }
+  function colonyPay(colony, cost) { ORION.stock.pay(colony, cost, { clamp: true }); }
 
   /* Un corpo è ancorabile? (redesign estrazione 2026): ogni corpo a giacimento
      PANIERE (pianeti rocciosi + lune + cinture + giganti) ospita l'ancoraggio
@@ -333,10 +329,7 @@
     if (!st) return { ok: false };
     var lvl = Math.max(1, st.level);
     var colony = game.colonies && game.colonies[st.ownerColonyKey];
-    if (colony && colony.stock) {
-      var refund = stepCost(lvl);
-      for (var k in refund) colony.stock[k] = (colony.stock[k] || 0) + Math.floor(refund[k] * 0.5);
-    }
+    ORION.stock.refund(colony, stepCost(lvl), 0.5);
     game.stations = listOf(game).filter(function (s) { return s.id !== stationId; });
     return { ok: true };
   }
@@ -347,10 +340,7 @@
     if (!st || st.phase !== 'building') return { ok: false };
     var lvl = st.level + 1;     // livello che si stava costruendo
     var colony = game.colonies && game.colonies[st.ownerColonyKey];
-    if (colony && colony.stock) {
-      var refund = stepCost(lvl);
-      for (var k in refund) colony.stock[k] = (colony.stock[k] || 0) + Math.floor(refund[k] * 0.5);
-    }
+    ORION.stock.refund(colony, stepCost(lvl), 0.5);
     if (st._upgrading) {
       // l'upgrade è annullato: la stazione resta al livello precedente
       st.phase = 'operational';

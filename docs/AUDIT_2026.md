@@ -198,8 +198,30 @@ colonizzazione senza flotta) · motore d'assedio unico (cap 12 round uniformato,
 Netto: circa −2.600 righe JS/CSS/HTML.
 
 Rimandato (motivo): cronaca come `{kind,data}` (tocca ~870 righe di formattazione UI, meglio con Preact) ·
-`legDuration` unico (cambia le probabilità d'incidente reali: decisione di gameplay) · `canPay/pay` unico (6 varianti
-con semantiche diverse di clamp) · façade unica reputazione/ICG/disposizione · scomposizione `main.js`/`time.js`.
+`legDuration` unico (cambia le probabilità d'incidente reali: decisione di gameplay) · ~~`canPay/pay` unico~~ (D1) ·
+~~façade disposizione/relazione~~ (D1; reputazione/ICG hanno già `reputation.change`) · scomposizione `main.js`
+(~~`time.js`~~: D1).
+
+Passo D1 — semplificazione della simulazione (2026-12-15, PR su `claude/d1-sim-semplificazione`):
+- `time.js` 2.742 → 507 righe, resta l'orchestratore (pipeline del tick, `advance`, prossimo evento, vittoria).
+  Blocchi spostati senza cambi di logica in `sim-config.js` (CFG, CLASS_BIAS), `calendar.js`, `colony-econ.js`,
+  `colony-pop.js`, `warfare.js`, `siege.js`. `ORION.time.*` conserva alias con gli stessi riferimenti per main.js
+  (da togliere al passo D2); gli altri moduli usano già i nuovi namespace.
+- Pagamenti: `js/stock.js` (`canPay`, `pay` con opzione `clamp`, `refund` esatto o `floor(costo × rate)`,
+  `payerKey` con ripiego `operational`/`home`) al posto di planet/governor/research/trade/station/commands/dispatch.
+  Separati di proposito: crediti di tesoreria (cluster, 2 decimali), rifornimento viveri (carico parziale),
+  saccheggio e flussi passivi (frazioni dello stock), tributi diplomatici. Resta un `canPay` locale in main.js (D2).
+- Disposizione/relazione: `js/relations.js`, unico punto di scrittura (50 punti convertiti, ognuno col suo limite
+  esplicito); un test vieta nuove scritture dirette fuori da relations.js/main.js. Le letture dirette restano.
+- Rami morti rimossi: `time.autoPauseIfRunning` (reputation), `diplomacy.adjustDisposition` (aifleet, espionage):
+  nessuno dei due è mai esistito.
+- Bug preesistente trovato e **non** corretto (cambierebbe il gameplay): `diplomacy.payTribute/receiveTribute` e i
+  controlli di capienza dei tributi usano `colony.met/en` invece di `colony.stock.*` (e `game.capitalKey`, inesistente):
+  il tributo pagato non scala nulla, quello ricevuto finisce in un campo che nessuno legge. Decisione dell'utente.
+- Misure: golden e 36 assedi invariati; verifica estesa 6 seed × 5000 Impulsi (eventi + save con cronaca) identica.
+  Benchmark (stessa macchina, 3 coppie alternate, 30.000 tick): media 0,23–0,39 → 0,23–0,37 ms, p99 1,08–1,70 →
+  0,97–1,65 ms: nessun peggioramento (differenza nel rumore). Righe JS: +258 nette (9 file nuovi con intestazione;
+  il guadagno è di struttura, non di volume).
 
 Fix vista sistema (2026-12-15): hit-test con priorità all'oggetto puntiforme più vicino (pianeti, lune, marker
 anomalia) sulle cinture; anomalie selezionabili (scheda info). Anomalie riposizionate a valle in `system.js` lontano da

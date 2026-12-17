@@ -27,6 +27,7 @@ function load(rel) {
 }
 load('js/rng.js');
 load('js/utils.js');
+load('js/stock.js');
 load('js/galaxy.js');
 load('js/system.js');
 load('js/planet.js');

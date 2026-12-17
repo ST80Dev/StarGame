@@ -275,9 +275,9 @@
       /* Sostituisce il vecchio morale d'impero, che era globale e fuori
          contesto sulla scheda di un singolo pianeta. Il morale d'impero
          (warState) resta in vista Civiltà e Flotta. */
-      if (ORION.time && ORION.time.colonyMorale) {
-        const cm = ORION.time.colonyMorale(game, colony);
-        const cmCap = (ORION.time.CFG && ORION.time.CFG.POP_MORALE_MAX) || 1.35;
+      if (ORION.colonyPop && ORION.colonyPop.colonyMorale) {
+        const cm = ORION.colonyPop.colonyMorale(game, colony);
+        const cmCap = (ORION.simConfig.CFG.POP_MORALE_MAX) || 1.35;
         const morPct = Math.round((cm / cmCap) * 100);
         const cmStateCls = morPct < 50 ? ' is-crit' : morPct < 75 ? ' is-low' : '';
         cards.push(
@@ -305,8 +305,8 @@
          deve includere il drenaggio, altrimenti vedi "+4 / Ι" ma lo stock cala.
          I tassi mostrati sono la PRODUZIONE REALE: productionFactors applica i
          malus temporanei del tick (Insediamento ×0.5, scarsità, rifiuti, guerra). */
-      const pf = (ORION.time && ORION.time.productionFactors)
-        ? ORION.time.productionFactors(ORION.game, colony)
+      const pf = (ORION.colonyEcon && ORION.colonyEcon.productionFactors)
+        ? ORION.colonyEcon.productionFactors(ORION.game, colony)
         : { prodMul: 1, popFood: 0, popWater: 0, popMet: 0, popEn: 0, crewFood: 0, crewWater: 0 };
       /* Flusso rotte commerciali nel saldo (decisione utente 2026-06-15):
          + in entrata, − in uscita. */

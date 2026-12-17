@@ -386,33 +386,13 @@
   /* Colonia che paga l'activationCost dei game-changer: la capitale del
      gruppo natale (auto-promossa #45); fallback alla home, poi a una colonia
      qualsiasi colonizzata. */
+  /* B5 (audit 2026): prima saltava la capitale e usava sempre la home.
+     Passo D1: la logica vive in stock.payerKey (ripiego 'home'). */
   function payerColonyKey(game) {
-    /* B5 (audit 2026): prima saltava la capitale e usava sempre la home,
-       contro il commento e contro dispatch.payColonyKey. */
-    if (ORION.capital && ORION.capital.getOf && game.galaxy) {
-      const cap = ORION.capital.getOf(game, game.galaxy.homeGroupId);
-      if (cap && game.colonies && game.colonies[cap] && game.colonies[cap].colonized) return cap;
-    }
-    if (game.homePlanetKey && game.colonies && game.colonies[game.homePlanetKey]) {
-      return game.homePlanetKey;
-    }
-    const cols = game.colonies || {};
-    const keys = Object.keys(cols);
-    for (let i = 0; i < keys.length; i++) {
-      if (cols[keys[i]] && cols[keys[i]].colonized) return keys[i];
-    }
-    return null;
+    return ORION.stock.payerKey(game, { fallback: 'home' });
   }
 
-  function canAfford(colony, cost) {
-    if (!cost) return true;
-    if (!colony || !colony.stock) return false;
-    const keys = Object.keys(cost);
-    for (let i = 0; i < keys.length; i++) {
-      if ((colony.stock[keys[i]] || 0) < cost[keys[i]]) return false;
-    }
-    return true;
-  }
+  const canAfford = ORION.stock.canPay;   // js/stock.js (passo D1)
 
   /* Ricercabile ORA: in gioco, non già sbloccata, prereq + soglia ricerca +
      (per i game-changer) capienza risorse all'avvio. */
@@ -480,10 +460,7 @@
     /* Paga l'activationCost del nuovo progetto (già verificato in canResearch). */
     if (t.activationCost) {
       const payer = payerColonyKey(game);
-      const colony = game.colonies[payer];
-      Object.keys(t.activationCost).forEach(function (k) {
-        colony.stock[k] = (colony.stock[k] || 0) - t.activationCost[k];
-      });
+      ORION.stock.pay(game.colonies[payer], t.activationCost);
       game.research.activationPaid = { payerKey: payer, cost: Object.assign({}, t.activationCost) };
     } else {
       game.research.activationPaid = null;
@@ -498,11 +475,7 @@
     const ap = game.research && game.research.activationPaid;
     if (!ap) return;
     const colony = game.colonies && game.colonies[ap.payerKey];
-    if (colony && colony.stock) {
-      Object.keys(ap.cost).forEach(function (k) {
-        colony.stock[k] = (colony.stock[k] || 0) + ap.cost[k];
-      });
-    }
+    ORION.stock.refund(colony, ap.cost);   // importo pieno; no-op se la colonia non c'è più
     game.research.activationPaid = null;
   }
 
@@ -699,7 +672,7 @@
     civs.forEach(function (c) {
       const nudge = TECH_REACTION_BIAS[c.vocation];
       if (!nudge) return;
-      c.disposition = Math.max(-100, Math.min(100, (c.disposition || 0) + nudge));
+      ORION.relations.shiftDisposition(c, nudge);
     });
     if (events) {
       events.push({ kind: 'tech-reaction', techId: tech.id, name: tech.name,

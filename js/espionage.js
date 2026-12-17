@@ -222,8 +222,7 @@
     }
   }
   function addDisposition(game, civ, delta) {
-    if (ORION.diplomacy && ORION.diplomacy.adjustDisposition) ORION.diplomacy.adjustDisposition(game, civ, delta);
-    else civ.disposition = clampN((civ.disposition || 0) + delta, -100, 100);
+    ORION.relations.shiftDisposition(civ, delta);   // −100..100 (diplomacy.adjustDisposition non è mai esistito)
   }
   function addDark(game, n) {
     if (ORION.victory && ORION.victory.applyAlignment) ORION.victory.applyAlignment(game, 'dark', n);

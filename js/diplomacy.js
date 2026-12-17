@@ -166,10 +166,7 @@
 
 
   /* ---------- Relazione per-civiltà ---------- */
-  function ensureRelation(civ) {
-    if (civ && !civ.relation) civ.relation = 'peace';
-    return civ ? civ.relation : 'peace';
-  }
+  function ensureRelation(civ) { return ORION.relations.ensure(civ); }
   /* Relazione EFFETTIVA: una tregua scaduta vale 'war'. Un vassallo è
      'alliance' di fatto (gate su incursioni/garrison, simmetria con i
      trattati di passaggio). */
@@ -432,10 +429,10 @@
 
     switch (actionId) {
       case 'declare-war': {
-        civ.relation = 'war';
+        ORION.relations.setRelation(civ, 'war');
         civ.truceUntil = 0;
         civ.allianceSince = null;
-        civ.disposition = Math.min(civ.disposition || 0, -20);
+        ORION.relations.lowerDisposition(civ, -20);
         const innocent = civ.alignment !== 'male';
         adjustReputation(game, innocent ? CFG.REP_ON_WAR_INNOCENT : CFG.REP_ON_WAR_EVIL,
           'diplomacy', 'Guerra dichiarata a ' + (civ.name || '—') + (innocent ? ' (innocente)' : ''));
@@ -456,10 +453,10 @@
       }
       case 'sue-peace':
       case 'propose-peace': {
-        civ.relation = 'peace';
+        ORION.relations.setRelation(civ, 'peace');
         civ.truceUntil = 0;
         civ.allianceSince = null;
-        civ.disposition = Math.max(civ.disposition || 0, CFG.PEACE_DISP_FLOOR);
+        ORION.relations.raiseDisposition(civ, CFG.PEACE_DISP_FLOOR);
         adjustReputation(game, CFG.REP_ON_PEACE, 'diplomacy', 'Pace con ' + (civ.name || '—'));
         callOffAggression(game, civ);   // recovery: revoca incursioni/assedi pendenti
         events.push({ kind: 'diplo-peace', civId: civ.id, civName: civ.name,
@@ -467,10 +464,10 @@
         break;
       }
       case 'propose-alliance': {
-        civ.relation = 'alliance';
+        ORION.relations.setRelation(civ, 'alliance');
         civ.truceUntil = 0;
         civ.allianceSince = now;
-        civ.disposition = Math.max(civ.disposition || 0, CFG.ALLY_DISP_FLOOR);
+        ORION.relations.raiseDisposition(civ, CFG.ALLY_DISP_FLOOR);
         adjustReputation(game, CFG.REP_ON_ALLIANCE, 'diplomacy', 'Alleanza con ' + (civ.name || '—'));
         callOffAggression(game, civ);
         events.push({ kind: 'diplo-alliance', civId: civ.id, civName: civ.name,
@@ -478,9 +475,9 @@
         break;
       }
       case 'break-alliance': {
-        civ.relation = 'peace';
+        ORION.relations.setRelation(civ, 'peace');
         civ.allianceSince = null;
-        civ.disposition = (civ.disposition || 0) - 15;
+        ORION.relations.shiftDisposition(civ, -15, { min: null, max: null });
         adjustReputation(game, CFG.REP_ON_BREAK_ALLIANCE, 'diplomacy', 'Rottura alleanza con ' + (civ.name || '—'));
         events.push({ kind: 'diplo-alliance-broken', civId: civ.id, civName: civ.name,
           civColor: civ.color, impulso: now });
@@ -490,7 +487,7 @@
       }
       case 'propose-passage': {
         civ.passageTreaty = { since: now };
-        civ.disposition = Math.max(civ.disposition || 0, CFG.PASSAGE_DISP_MIN);
+        ORION.relations.raiseDisposition(civ, CFG.PASSAGE_DISP_MIN);
         adjustReputation(game, CFG.PASSAGE_REP_BONUS, 'diplomacy', 'Trattato di passaggio con ' + (civ.name || '—'));
         events.push({ kind: 'diplo-passage', civId: civ.id, civName: civ.name,
           civColor: civ.color, impulso: now });
@@ -502,9 +499,9 @@
            è "dark" (impero che si espande); le buone non si possono
            sottomettere (gate in evaluate). */
         civ.vassal = { since: now, lastTributeAt: now };
-        civ.relation = 'peace';     // formalmente non in guerra (effective = alliance via flag)
+        ORION.relations.setRelation(civ, 'peace');     // formalmente non in guerra (effective = alliance via flag)
         civ.truceUntil = 0;
-        civ.disposition = Math.max(civ.disposition || 0, CFG.VASSAL_DISP_FLOOR);
+        ORION.relations.raiseDisposition(civ, CFG.VASSAL_DISP_FLOOR);
         const repDelta = (civ.alignment === 'male') ? 1
                        : (civ.alignment === 'bene') ? CFG.VASSAL_REP_LIGHT_GOOD  // mai oggi (gate), gancio
                                                     : CFG.VASSAL_REP_DARK_NEUTRAL;
@@ -519,8 +516,8 @@
         /* M11 (decisione #95) — affrancamento: atto unilaterale, verbo
            light. Il vassallo è grato (disp +25) e torna in pace. */
         civ.vassal = null;
-        civ.relation = 'peace';
-        civ.disposition = Math.min(100, (civ.disposition || 0) + CFG.VASSAL_RELEASE_DISP_BONUS);
+        ORION.relations.setRelation(civ, 'peace');
+        ORION.relations.shiftDisposition(civ, CFG.VASSAL_RELEASE_DISP_BONUS, { min: null });
         adjustReputation(game, CFG.VASSAL_RELEASE_REP_LIGHT, 'diplomacy', 'Affrancamento vassallo ' + (civ.name || '—'));
         applyMoralVerb(game, 'light');
         events.push({ kind: 'diplo-vassal-released', civId: civ.id, civName: civ.name,
@@ -561,6 +558,12 @@
   /* M11 Fase B (decisione #94) — pagamento tributo distribuito sulle colonie
      in proporzione agli stock. Recovery-friendly (#22): se una risorsa va a
      zero su una colonia non rompe nulla (i flussi M05/§7.4 la riassestano). */
+  /* NOTA (Revisione 2026, D1): payTribute/receiveTribute e i controlli di
+     capienza dei tributi leggono/scrivono colony.met / colony.en invece di
+     colony.stock.*: il pagamento distribuito non scala nulla e il tributo
+     ricevuto finisce in un campo che il resto del gioco non legge (idem
+     game.capitalKey, che non esiste: le capitali sono in game.capitals).
+     Correggerlo cambia gli esiti → decisione di gameplay, non refactor. */
   function payTribute(game, met, en) {
     if (!game || !game.colonies) return;
     const keys = Object.keys(game.colonies);
@@ -600,7 +603,7 @@
     (game.civs || []).forEach(function (c) {
       if (!c || !c.alive) return;
       if (c.relation === 'truce' && (c.truceUntil || 0) <= now) {
-        c.relation = 'war';
+        ORION.relations.setRelation(c, 'war');
         if (events) events.push({ kind: 'diplo-truce-expired', civId: c.id,
           civName: c.name, civColor: c.color, impulso: now });
       }
@@ -615,10 +618,10 @@
       const off = c.pendingOffer;
       c.pendingOffer = null;
       if (off.kind === 'ultimatum') {
-        c.relation = 'war';
+        ORION.relations.setRelation(c, 'war');
         c.truceUntil = 0;
         c.allianceSince = null;
-        c.disposition = Math.min(c.disposition || 0, -20);
+        ORION.relations.lowerDisposition(c, -20);
         breakPassageTreaty(game, c, events, 'ultimatum-expired');
         if (events) {
           events.push({ kind: 'diplo-ultimatum-expired', civId: c.id, civName: c.name,
@@ -631,13 +634,13 @@
       /* M11 (decisione #95) — DISTRESS scaduto = ignore: piccolo nudge
          negativo (rep + disp), evento atmosferico. */
       if (off.kind === 'distress') {
-        c.disposition = Math.max(-100, (c.disposition || 0) + CFG.DISTRESS_DISP_IGNORE);
+        ORION.relations.shiftDisposition(c, CFG.DISTRESS_DISP_IGNORE, { max: null });
         adjustReputation(game, CFG.DISTRESS_REP_IGNORE, 'diplomacy', 'Distress ignorato (' + (c.name || '—') + ')');
         if (events) events.push({ kind: 'diplo-distress-ignored', civId: c.id,
           civName: c.name, civColor: c.color, impulso: now });
         return;
       }
-      c.disposition = (c.disposition || 0) + CFG.OFFER_EXPIRE_DISP;
+      ORION.relations.shiftDisposition(c, CFG.OFFER_EXPIRE_DISP, { min: null, max: null });
       if (events) events.push({ kind: 'diplo-offer-expired', civId: c.id,
         civName: c.name, civColor: c.color, action: off.actionId, impulso: now });
     });
@@ -673,7 +676,7 @@
          reciproca. Bilaterale per simmetria narrativa. */
       (game.civs || []).forEach(function (c) {
         if (!c || !c.alive || !c.passageTreaty) return;
-        c.disposition = Math.min(100, (c.disposition || 0) + CFG.PASSAGE_DISP_DRIFT);
+        ORION.relations.shiftDisposition(c, CFG.PASSAGE_DISP_DRIFT, { min: null });
       });
     }
 
@@ -738,8 +741,8 @@
          senza guerra ma rumorosamente; le maligne dichiarano guerra. */
       c.vassal = null;
       if (c.alignment === 'male') {
-        c.relation = 'war';
-        c.disposition = Math.min(disp, -30);
+        ORION.relations.setRelation(c, 'war');
+        ORION.relations.lowerDisposition(c, -30);
         if (events) {
           events.push({ kind: 'diplo-vassal-rebel', civId: c.id, civName: c.name,
             civColor: c.color, alignment: c.alignment, impulso: now });
@@ -748,8 +751,8 @@
         }
       } else {
         /* neutrale o bene → affrancamento "freddo" */
-        c.relation = 'peace';
-        c.disposition = Math.min(disp, -10);
+        ORION.relations.setRelation(c, 'peace');
+        ORION.relations.lowerDisposition(c, -10);
         if (events) events.push({ kind: 'diplo-vassal-rebel', civId: c.id,
           civName: c.name, civColor: c.color, alignment: c.alignment, impulso: now });
       }
@@ -845,10 +848,10 @@
         const w = c.allianceWarning;
         if (now - (w.since || now) >= CFG.BETRAY_GRACE_I) {
           /* Tempo scaduto: tradimento esecutivo → guerra. */
-          c.relation = 'war';
+          ORION.relations.setRelation(c, 'war');
           c.allianceSince = null;
           c.allianceWarning = null;
-          c.disposition = Math.min(c.disposition || 0, -30);
+          ORION.relations.lowerDisposition(c, -30);
           adjustReputation(game, CFG.REP_ON_BREAK_ALLIANCE, 'diplomacy', 'Tradimento di ' + (civ && civ.name ? civ.name : 'un alleato'));
           breakPassageTreaty(game, c, events, 'betrayal');
           if (events) {
@@ -987,10 +990,10 @@
       events.push({ kind: 'diplo-ultimatum-refused', civId: civ.id, civName: civ.name,
         civColor: civ.color, impulso: now });
       /* La civ AI dichiara guerra come atto unilaterale. */
-      civ.relation = 'war';
+      ORION.relations.setRelation(civ, 'war');
       civ.truceUntil = 0;
       civ.allianceSince = null;
-      civ.disposition = Math.min(civ.disposition || 0, -20);
+      ORION.relations.lowerDisposition(civ, -20);
       breakPassageTreaty(game, civ, events, 'ultimatum-refused');
       events.push({ kind: 'diplo-war', civId: civ.id, civName: civ.name,
         civColor: civ.color, byAi: true, impulso: now });
@@ -1000,14 +1003,14 @@
        (rifiutare aiuto a un alleato è un atto leggibile come freddo). */
     if (!accept && off.kind === 'distress') {
       civ.pendingOffer = null;
-      civ.disposition = Math.max(-100, (civ.disposition || 0) + CFG.DISTRESS_DISP_REJECT);
+      ORION.relations.shiftDisposition(civ, CFG.DISTRESS_DISP_REJECT, { max: null });
       events.push({ kind: 'diplo-distress-rejected', civId: civ.id, civName: civ.name,
         civColor: civ.color, impulso: now });
       return { ok: true, accepted: false };
     }
     if (!accept) {
       civ.pendingOffer = null;
-      civ.disposition = Math.max(-100, (civ.disposition || 0) + CFG.OFFER_REJECT_DISP);
+      ORION.relations.shiftDisposition(civ, CFG.OFFER_REJECT_DISP, { max: null });
       events.push({ kind: 'diplo-offer-rejected', civId: civ.id, civName: civ.name,
         civColor: civ.color, action: off.actionId, impulso: now });
       return { ok: true, accepted: false };
@@ -1030,7 +1033,7 @@
       }
       payTribute(game, payload.met || 0, payload.en || 0);
       civ.pendingOffer = null;
-      civ.disposition = Math.min(100, (civ.disposition || 0) + CFG.DISTRESS_DISP_HELP);
+      ORION.relations.shiftDisposition(civ, CFG.DISTRESS_DISP_HELP, { min: null });
       civ.power = (civ.power || 0) + CFG.DISTRESS_POWER_HELP;
       /* Aggiorna peak per evitare nuovi distress immediati. */
       if (civ.peakPower == null || civ.power > civ.peakPower) civ.peakPower = civ.power;
@@ -1054,7 +1057,7 @@
       payTribute(game, payload.met || 0, payload.en || 0);
       if (off.kind === 'ultimatum') {
         civ.pendingOffer = null;
-        civ.disposition = Math.min(100, (civ.disposition || 0) + CFG.ULTIMATUM_ACCEPT_DISP);
+        ORION.relations.shiftDisposition(civ, CFG.ULTIMATUM_ACCEPT_DISP, { min: null });
         events.push({ kind: 'diplo-ultimatum-paid', civId: civ.id, civName: civ.name,
           civColor: civ.color, payload: payload, impulso: now });
         return { ok: true, accepted: true };
@@ -1064,19 +1067,19 @@
     civ.pendingOffer = null;
     /* Applica direttamente la transizione corrispondente. */
     if (off.actionId === 'propose-peace') {
-      civ.relation = 'peace';
+      ORION.relations.setRelation(civ, 'peace');
       civ.truceUntil = 0;
       civ.allianceSince = null;
-      civ.disposition = Math.max(civ.disposition || 0, CFG.PEACE_DISP_FLOOR);
+      ORION.relations.raiseDisposition(civ, CFG.PEACE_DISP_FLOOR);
       adjustReputation(game, CFG.REP_ON_PEACE, 'diplomacy', 'Pace accettata con ' + (civ.name || '—'));
       callOffAggression(game, civ);
       events.push({ kind: 'diplo-peace', civId: civ.id, civName: civ.name,
         civColor: civ.color, fromOffer: true, impulso: now });
     } else if (off.actionId === 'propose-alliance') {
-      civ.relation = 'alliance';
+      ORION.relations.setRelation(civ, 'alliance');
       civ.truceUntil = 0;
       civ.allianceSince = now;
-      civ.disposition = Math.max(civ.disposition || 0, CFG.ALLY_DISP_FLOOR);
+      ORION.relations.raiseDisposition(civ, CFG.ALLY_DISP_FLOOR);
       adjustReputation(game, CFG.REP_ON_ALLIANCE, 'diplomacy', 'Alleanza accettata con ' + (civ.name || '—'));
       callOffAggression(game, civ);
       events.push({ kind: 'diplo-alliance', civId: civ.id, civName: civ.name,
@@ -1118,7 +1121,7 @@
     if (!chk.ok) return chk;
     payTribute(game, APPEASE_MET, APPEASE_EN);
     civ.allianceWarning = null;
-    civ.disposition = Math.min(100, (civ.disposition || 0) + APPEASE_DISP);
+    ORION.relations.shiftDisposition(civ, APPEASE_DISP, { min: null });
     if (events) events.push({ kind: 'diplo-betrayal-defused', civId: civ.id,
       civName: civ.name, civColor: civ.color, impulso: (game.timeImpulsi || 0) });
     return { ok: true };

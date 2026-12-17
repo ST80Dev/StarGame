@@ -825,7 +825,7 @@
   }
   function nudgeDisposition(civ, delta) {
     if (!civ) return;
-    civ.disposition = Math.max(-100, Math.min(100, (civ.disposition || 0) + delta));
+    ORION.relations.shiftDisposition(civ, delta);
   }
   function inCivTerritory(civ, sysId) {
     return !!(civ && Array.isArray(civ.systems) && civ.systems.indexOf(sysId) >= 0);
@@ -908,11 +908,8 @@
      ma non innesca fail-state — le relazioni si ricostruiscono. */
   function applyAggressionFallout(game, pf, af, civ, events) {
     if (civ) {
-      if (ORION.diplomacy && ORION.diplomacy.adjustDisposition) {
-        ORION.diplomacy.adjustDisposition(game, civ, -CFG.AGGRESSION_DISPO_PEN);
-      } else {
-        nudgeDisposition(civ, -CFG.AGGRESSION_DISPO_PEN);
-      }
+      /* (D1) il ramo su diplomacy.adjustDisposition, mai esistito, è stato rimosso. */
+      nudgeDisposition(civ, -CFG.AGGRESSION_DISPO_PEN);
     }
     if (ORION.reputation && ORION.reputation.applyAndRecord) {
       ORION.reputation.applyAndRecord(game, 'rep', -CFG.AGGRESSION_REP_PEN, 'aggression',
