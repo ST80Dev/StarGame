@@ -17,7 +17,7 @@ const sizeIdx = process.argv.indexOf('--size');
 const [vw, vh] = (sizeIdx > 0 ? process.argv[sizeIdx + 1] : '1920x1080').split('x').map(Number);
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
-  '.json': 'application/json', '.map': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.json': 'application/json', '.map': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
 };
 
 (async () => {
@@ -138,6 +138,31 @@ const MIME = {
     if (!(t2 >= t)) throw new Error('Impulsi dopo il load ' + t2 + ' < prima ' + t);
   });
   await shot('05-dopo-load');
+  /* Colonna sonora: il lettore si crea senza errori anche senza file
+     (build delle PR); con i file in <cartella>/music deve partire. */
+  let mus = null;
+  await step('lettore musicale', async () => {
+    const hasFiles = fs.existsSync(path.join(dir, 'music')) && fs.readdirSync(path.join(dir, 'music')).some(f => /\.(ogg|m4a)$/.test(f));
+    await page.click('[data-action="open-prefs"]'); await page.waitForTimeout(400);
+    const sec = await page.$('[data-bind="music-prefs"]');
+    if (!sec) throw new Error('sezione Musica assente nelle Preferenze');
+    /* Parte già alla prima interazione; se è in pausa la avvia dalla sezione. */
+    if (hasFiles && !(await page.evaluate(() => window.ORION.music.isPlaying()))) {
+      await page.click('[data-bind="music-prefs"] [data-music="toggle"]');
+    }
+    if (hasFiles) await page.waitForTimeout(2500);
+    mus = await page.evaluate(() => {
+      const m = window.ORION.music;
+      const d = m && m._state.decks[m._state.cur];
+      return m ? { tracce: window.ORION.musicCatalog.tracks.length, disponibile: m.available(), suona: m.isPlaying(),
+        tempo: d ? Math.round(d.el.currentTime * 10) / 10 : null, brano: m.current() && m.current().title } : null;
+    });
+    if (!mus) throw new Error('ORION.music assente');
+    if (hasFiles && !(mus.disponibile && mus.tempo > 0)) throw new Error('file presenti ma il lettore non suona: ' + JSON.stringify(mus));
+    await shot('06-musica');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  });
+  console.log('musica:', JSON.stringify(mus));
   const pv = await page.evaluate(() => ({ gpu: window.ORION.gpu && window.ORION.gpu.planet ? window.ORION.gpu.planet.getInfo().renderer : (window.ORION.gpu && window.ORION.gpu.planetError) || 'non caricato' }));
   console.log('vista pianeta · GPU:', pv.gpu);
   console.log('cartella:', dir, '· tab sx trovate:', tabs.length, '· Impulsi dopo 4 eventi:', t, '· dopo load:', t2);

@@ -1,0 +1,40 @@
+# Colonna sonora — costruisce e pubblica la release con gli asset audio.
+# Manuale (Actions → "Colonna sonora: release" → Run workflow), da lanciare
+# una volta dopo il merge e ogni volta che si aggiungono brani al catalogo.
+# Scarica le sorgenti da OpenGameArt (sha256 verificato), normalizza a
+# -19 LUFS, codifica Opus 96k (.ogg) + AAC 112k (.m4a) e carica i file sulla
+# release indicata in js/music-catalog.js (campo `release`). Gli asset già
+# presenti vengono sostituiti. Poi rilancia "Test e deploy" per pubblicarli.
+name: "Colonna sonora: release"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installa ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg unzip
+      - name: Codifica i brani
+        run: node scripts/music-release.cjs out-music
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(grep -oP "release:\s*'\K[^']+" js/music-catalog.js)
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Colonna sonora ($TAG)" \
+              --notes "Asset audio della colonna sonora di Orion Empires. Crediti e licenze: music/README.md." \
+              --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" out-music/* --clobber
+          echo "Asset caricati: $(ls out-music | wc -l) · $(du -sh out-music | cut -f1)"

@@ -81,6 +81,7 @@ Prima di qualunque modifica a CSS, HTML strutturale o nuovi widget: leggi `UI_GU
 - **Azioni del giocatore che cambiano lo stato** vanno in `js/commands.js` (`ORION.commands.*`, ritornano `{ ok, reason, … }`), non negli handler di `main.js`. La UI chiama il comando e poi aggiorna cronaca/viste.
 - **Eventi cronaca:** kind con etichetta in `KIND_LABELS` + scelta auto-pausa in `DEFAULT_AUTOPAUSE` (decisione #31).
 - **Tutorial (#29):** aggiungere voci a `ORION.tutorial.LESSONS` + `fire(id)`/`openLesson(id)` ai punti rilevanti. Niente walkthrough — concetti, non istruzioni cliccabili.
+- **Colonna sonora (`js/music.js`, catalogo `js/music-catalog.js`):** solo presentazione, preferenze in `localStorage['orion.music']` (mai nel save). I file audio **non stanno nel repo**: sono asset della release GitHub indicata dal campo `release` del catalogo, costruiti dal workflow manuale `music-release.yml` (`scripts/music-release.cjs`: scarica da OpenGameArt con sha256, −19 LUFS, Opus + AAC) e scaricati dal deploy in `dist/music/`. Senza file il lettore si nasconde. Aggiungere/togliere brani: `music/README.md` (solo CC0 / CC-BY).
 - **Utility condivise:** `ORION.util` (clamp/lerp/smoothstep/escapeHtml) + `ORION.format` in `js/utils.js`. Non duplicare.
 
 ---

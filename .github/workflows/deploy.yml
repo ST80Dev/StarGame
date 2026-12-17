@@ -31,6 +31,21 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # Colonna sonora: i file audio non stanno nel repo ma sono asset della
+      # release indicata in js/music-catalog.js (campo `release`). Solo per il
+      # deploy: le build delle PR restano senza musica (il lettore si nasconde).
+      # Non bloccante: se il download fallisce il sito esce senza musica.
+      - name: Scarica la colonna sonora
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(grep -oP "release:\s*'\K[^']+" js/music-catalog.js || true)
+          if [ -z "$TAG" ]; then echo "Nessuna release musicale in catalogo"; exit 0; fi
+          mkdir -p dist/music
+          gh release download "$TAG" -R "${{ github.repository }}" -D dist/music --pattern '*.ogg' --pattern '*.m4a' \
+            || echo "::warning::Colonna sonora $TAG non scaricata: il sito esce senza musica"
+          echo "File musicali: $(ls dist/music | wc -l) · $(du -sh dist/music | cut -f1)"
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

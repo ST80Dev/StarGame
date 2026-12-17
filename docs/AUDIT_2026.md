@@ -250,6 +250,11 @@ come campo tratteggiato senza chip caratteristiche, che restano nel menu; costo 
 Arretrato Fase 3: UI_GUIDE §2 dà la scala tipografica in rem ma non esistono token `--fs-*` (né nella guida né in
 `css/`): le taglie sono scritte a mano in ogni regola; da tokenizzare.
 
+Colonna sonora (2026-12-17): lettore `js/music.js` (shuffle bag da seme in `localStorage['orion.music']`, dissolvenza
+incrociata Web Audio, avvio alla prima interazione, scarta brano + elenco copiabile, crediti in Preferenze) e catalogo
+`js/music-catalog.js`: 54 brani CC0/CC-BY da OpenGameArt, 3 h 23 min. Audio fuori dal repo, in una release costruita dal
+workflow manuale `music-release.yml` e scaricata dal deploy in `dist/music/`; senza file il lettore si nasconde.
+
 ## 7c. Viaggi e incidenti (2026-11-21)
 
 Simulazione su 1130 destinazioni (20 partite) + 160 viaggi reali: un incidente è quasi sempre lieve
