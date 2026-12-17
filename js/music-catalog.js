@@ -1,18 +1,19 @@
 /* =====================================================================
    ORION EMPIRES — music-catalog.js
-   Catalogo della colonna sonora (dati, nessuna logica). Generato dalla
-   selezione documentata in music/README.md: 54 brani, 203 minuti.
-   I file audio (<file>.ogg Opus 96k + <file>.m4a AAC di ripiego) sono
-   asset della release GitHub `release`, scaricati dal deploy in dist/music/.
-   Per togliere un brano: rimuovi la riga qui e in music/README.md (l'asset
-   nella release può restare). Per aggiungerne: vedi music/README.md.
+   Catalogo della colonna sonora (dati, nessuna logica): 54 brani, 203 minuti.
+   È anche il manifest delle sorgenti: `src.url` (OpenGameArt), `src.sha256`
+   del file scaricato, `src.entry` se il file sta in uno zip.
+   I file audio (<file>.m4a, AAC-LC 128 kbps, -19 LUFS) NON stanno nel repo:
+   il deploy calcola l'hash di questo file + scripts/music-release.cjs, e se
+   la release `music-<hash>` non esiste la costruisce da OpenGameArt e la
+   pubblica, poi copia i file in dist/music/. Cambiare l'elenco = modificare
+   questo file e mergiare. Dettagli e crediti: music/README.md.
    ===================================================================== */
 'use strict';
 
 (function (root) {
   const ORION = root.ORION = root.ORION || {};
   ORION.musicCatalog = {
-    release: 'music-v1',
     tracks: [
     { id: "air", title: "Air", author: "Alexandr Zhelanov", license: "CC-BY 4.0", licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
       source: "https://opengameart.org/content/air", duration: 109, file: "air",

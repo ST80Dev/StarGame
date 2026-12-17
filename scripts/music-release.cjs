@@ -7,9 +7,11 @@
      1. scarica il file sorgente da OpenGameArt (`src.url`; se è uno zip,
         estrae `src.entry`) e ne verifica lo sha256 (`src.sha256`);
      2. normalizza il volume (EBU R128 a -19 LUFS, due passate, lineare);
-     3. codifica <file>.ogg (Opus 96 kbps) e <file>.m4a (AAC 112 kbps).
-   Richiede curl, unzip, ffmpeg con libopus. Lo usa il workflow manuale
-   .github/workflows/music-release.yml, che poi pubblica la release.
+     3. codifica <file>.m4a (AAC-LC 128 kbps, unico formato).
+   Un solo sha256 diverso o un download fallito → uscita con errore (il
+   deploy allora ripiega sull'ultima release music-*, senza fallire).
+   Richiede curl, unzip, ffmpeg. Lo usa il deploy (.github/workflows/
+   deploy.yml) quando la release music-<hash> non esiste ancora.
    Nessun file audio entra nel repository. */
 'use strict';
 const fs = require('fs');
@@ -60,17 +62,15 @@ function measure(inp) {
 let n = 0;
 for (const t of cat.tracks) {
   if (only && !only.has(t.id)) continue;
-  const o1 = path.join(out, t.file + '.ogg');
   const o2 = path.join(out, t.file + '.m4a');
-  if (fs.existsSync(o1) && fs.existsSync(o2)) { n++; continue; }
+  if (fs.existsSync(o2)) { n++; continue; }
   const inp = fetchSource(t);
   const m = measure(inp);
   const af = 'loudnorm=' + TARGET + ':measured_I=' + m.input_i + ':measured_TP=' + m.input_tp + ':measured_LRA=' + m.input_lra +
     ':measured_thresh=' + m.input_thresh + ':offset=' + m.target_offset + ':linear=true,aresample=48000';
   const meta = ['-metadata', 'title=' + t.title, '-metadata', 'artist=' + t.author, '-metadata', 'copyright=' + t.license + ' ' + t.licenseUrl];
   const base = ['-y', '-v', 'error', '-i', inp, '-map_metadata', '-1', '-vn', '-af', af, '-ac', '2'];
-  execFileSync('ffmpeg', base.concat(['-c:a', 'libopus', '-b:a', '96k', '-vbr', 'on'], meta, [o1]));
-  execFileSync('ffmpeg', base.concat(['-c:a', 'aac', '-b:a', '112k', '-movflags', '+faststart'], meta, [o2]));
+  execFileSync('ffmpeg', base.concat(['-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart'], meta, [o2]));
   n++;
   console.log(String(n).padStart(3) + ' ' + t.id + ' · ' + m.input_i + ' LUFS → -19');
 }

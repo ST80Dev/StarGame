@@ -4,8 +4,8 @@
    effetto sul gameplay, nessun dato nel save di partita).
 
    - Catalogo: ORION.musicCatalog (js/music-catalog.js). I file audio NON
-     stanno nel repo: sono asset della release GitHub `music-vN`, scaricati
-     dalla build di deploy in dist/music/. Senza file (npm run dev, build
+     stanno nel repo: sono asset di una release GitHub `music-<hash>` creata e
+     scaricata in automatico dal deploy in dist/music/. Senza file (npm run dev, build
      delle PR, test) il lettore si disattiva da solo.
    - Ordine "shuffle bag": permutazione derivata da un seme salvato nelle
      preferenze; un brano non si ripete finché non sono stati ascoltati
@@ -95,14 +95,14 @@
     return tracks().find(function (t) { return t.id === id; }) || null;
   }
 
-  /* ---------- Formato audio: Opus/Ogg, ripiego AAC per Safari vecchi ---------- */
+  /* ---------- Formato audio: un solo formato, AAC-LC in .m4a (Chrome, Firefox, Safari/iPad) ---------- */
   let ext = null;
   function pickExt() {
-    if (ext) return ext;
+    if (ext !== null) return ext;
+    ext = '';
     try {
       const a = new root.Audio();
-      if (a.canPlayType('audio/ogg; codecs="opus"')) ext = 'ogg';
-      else if (a.canPlayType('audio/mp4; codecs="mp4a.40.2"')) ext = 'm4a';
+      if (a.canPlayType('audio/mp4; codecs="mp4a.40.2"')) ext = 'm4a';
     } catch (_) { /* niente */ }
     return ext;
   }

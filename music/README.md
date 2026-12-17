@@ -1,27 +1,33 @@
 # Colonna sonora — Orion Empires
 
-**54 brani · 3 h 23 min di musica** (release `music-v1`). Fonte: [OpenGameArt.org](https://opengameart.org). Licenze: solo
+**54 brani · 3 h 23 min di musica**. Fonte: [OpenGameArt.org](https://opengameart.org). Licenze: solo
 CC0 e CC-BY 3.0/4.0 (verificate sulla pagina di ogni brano). I brani CC-BY richiedono l'attribuzione: è nei
 crediti in gioco (Preferenze → Colonna sonora → Crediti musicali) e in questa tabella. Unica modifica ai brani:
-normalizzazione del volume (EBU R128, −19 LUFS) e ricompressione.
+normalizzazione del volume (EBU R128, −19 LUFS) e ricompressione in AAC.
 
 ## Dove stanno i file
 
-- **Non nel repository.** Ogni brano è un asset della release GitHub `music-v1`, in due formati:
-  `<id>.ogg` (Opus 96 kbps, formato principale) e `<id>.m4a` (AAC 112 kbps, ripiego per Safari < 18.4 / iPadOS
-  vecchi, che non leggono Opus in Ogg). Il lettore sceglie con `canPlayType`.
-- Il workflow di deploy (`.github/workflows/deploy.yml`) scarica gli asset in `dist/music/`; a runtime il gioco
-  li carica dal proprio sito. Le build delle PR e `npm run dev` restano senza musica: il lettore si nasconde.
-- Catalogo: `js/music-catalog.js` (id, titolo, autore, licenza, pagina sorgente, durata).
+- **Non nel repository.** Ogni brano è un file `<id>.m4a` (AAC-LC 128 kbps, un solo formato: Chrome, Firefox,
+  Safari/iPad) negli asset di una release GitHub `music-<hash>`, dove `<hash>` è l'impronta di
+  `js/music-catalog.js` + `scripts/music-release.cjs`.
+- **Tutto automatico nel deploy** (`.github/workflows/deploy.yml`, solo su push a `main`): se la release con
+  l'hash corrente esiste, scarica gli asset in `dist/music/`; se non esiste, scarica i brani da OpenGameArt,
+  verifica lo sha256 di ogni sorgente, normalizza (EBU R128, −19 LUFS), codifica, pubblica la release e usa quei
+  file. Tiene le ultime 2 release `music-*`, cancella le più vecchie.
+- Se OpenGameArt non risponde o un passo musicale fallisce (anche un solo sha256 diverso), il deploy **non**
+  fallisce: usa l'ultima release `music-*` disponibile, o esce senza musica, con un warning nel log.
+- Build delle PR, `npm run dev`, `npm test`: nessuna musica, il lettore si nasconde.
+- Catalogo e manifest: `js/music-catalog.js`.
 
 ## Togliere o aggiungere un brano
 
-- **Togliere:** elimina la riga in `js/music-catalog.js` e in questa tabella. L'asset nella release può restare
-  (non viene più chiesto). L'elenco "scartati" si copia da Preferenze → Colonna sonora.
-- **Aggiungere:** solo CC0 / CC-BY. Normalizza e comprimi come gli altri
-  (`ffmpeg … -af loudnorm=I=-19:TP=-1.5:LRA=18 … -c:a libopus -b:a 96k <id>.ogg` e `-c:a aac -b:a 112k <id>.m4a`),
-  carica i due file nella release (`gh release upload music-v1 <id>.ogg <id>.m4a`), aggiungi la riga al catalogo
-  e a questa tabella. Se cambi release, aggiorna il campo `release` del catalogo.
+Zero passi manuali: si modifica `js/music-catalog.js` e si mergia; il deploy successivo ricostruisce la release.
+
+- **Togliere:** elimina la riga in `js/music-catalog.js` e in questa tabella. L'elenco "scartati" si copia da
+  Preferenze → Colonna sonora.
+- **Aggiungere:** solo CC0 / CC-BY (niente ND, SA, NC), verificati sulla pagina del brano. Riga nel catalogo con
+  `src.url` del file su OpenGameArt e il suo `src.sha256` (`sha256sum` del file scaricato; per uno zip, quello
+  dello zip + `src.entry`), riga in questa tabella. Prova locale: `node scripts/music-release.cjs out --only <id>`.
 
 ## Brani
 

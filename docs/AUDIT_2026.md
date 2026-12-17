@@ -252,8 +252,8 @@ Arretrato Fase 3: UI_GUIDE §2 dà la scala tipografica in rem ma non esistono t
 
 Colonna sonora (2026-12-17): lettore `js/music.js` (shuffle bag da seme in `localStorage['orion.music']`, dissolvenza
 incrociata Web Audio, avvio alla prima interazione, scarta brano + elenco copiabile, crediti in Preferenze) e catalogo
-`js/music-catalog.js`: 54 brani CC0/CC-BY da OpenGameArt, 3 h 23 min. Audio fuori dal repo, in una release costruita dal
-workflow manuale `music-release.yml` e scaricata dal deploy in `dist/music/`; senza file il lettore si nasconde.
+`js/music-catalog.js`: 54 brani CC0/CC-BY da OpenGameArt, 3 h 23 min, AAC `.m4a`. Audio fuori dal repo: il deploy su `main`
+costruisce/riusa da sé la release `music-<hash del catalogo>` e la copia in `dist/music/`; senza file il lettore si nasconde.
 
 ## 7c. Viaggi e incidenti (2026-11-21)
 

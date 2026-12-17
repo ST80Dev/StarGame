@@ -17,7 +17,7 @@ describe('colonna sonora', () => {
     const O = load().ORION;
     const c = O.musicCatalog;
     expect(c).toBeTruthy();
-    expect(c.release).toMatch(/^music-v\d+$/);
+    expect(c.tracks.length).toBeGreaterThan(0);
     const ids = new Set();
     for (const t of c.tracks) {
       expect(ids.has(t.id), t.id).toBe(false);
@@ -27,13 +27,15 @@ describe('colonna sonora', () => {
       expect(t.title && t.author, t.id).toBeTruthy();
       expect(t.source, t.id).toMatch(/^https:\/\/opengameart\.org\/content\//);
       expect(t.duration, t.id).toBeGreaterThan(30);
+      expect(t.src.url, t.id).toMatch(/^https:\/\/opengameart\.org\/sites\/default\/files\//);
+      expect(t.src.sha256, t.id).toMatch(/^[0-9a-f]{64}$/);
     }
   });
 
   it('shuffle bag: nessuna ripetizione finché non sono passati tutti; nessun doppione al cambio sacchetto', () => {
     const ctx = load();
     const O = ctx.ORION;
-    O.musicCatalog = { release: 'music-v0', tracks: 'abcdefghij'.split('').map(id => ({ id })) };
+    O.musicCatalog = { tracks: 'abcdefghij'.split('').map(id => ({ id })) };
     ctx.localStorage.setItem('orion.music', JSON.stringify({ seed: 12345 }));
     const p = O.music._loadPrefs();
     let last = null;
@@ -54,7 +56,7 @@ describe('colonna sonora', () => {
   it('ordine derivato dal seme (stesso seme → stesso ordine) e scartati esclusi', () => {
     const ctx = load();
     const O = ctx.ORION;
-    O.musicCatalog = { release: 'music-v0', tracks: 'abcdef'.split('').map(id => ({ id })) };
+    O.musicCatalog = { tracks: 'abcdef'.split('').map(id => ({ id })) };
     expect(O.music._bagOrder(7, ['a', 'b', 'c', 'd'])).toEqual(O.music._bagOrder(7, ['d', 'c', 'b', 'a']));
     ctx.localStorage.setItem('orion.music', JSON.stringify({ seed: 99, discarded: ['a', 'b', 'c', 'd', 'e'] }));
     O.music._loadPrefs();

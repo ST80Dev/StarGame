@@ -150,40 +150,6 @@
   box-shadow: inset 2px 0 0 var(--c-accent);
 }
 
-/* Modale Preferenze: scorre se il contenuto supera l'altezza (sezione Musica). */
-.prefs-modal__panel { max-height: calc(100vh - 36px); display: flex; flex-direction: column; }
-.prefs-modal__body { overflow-y: auto; }
-
-/* ---- Colonna sonora (js/music.js) ---- */
-.music-ctl { display: inline-flex; gap: 2px; margin-left: 6px; }
-.music-ctl[hidden] { display: none; }
-.btn--music { padding: 6px 7px; font-size: 0.95rem; }
-.btn--music[aria-pressed="false"] .ui-icon--music { color: var(--c-text-faint); }
-.ui-icon--music { color: var(--c-violet); }
-.btn--music:hover { background: rgb(var(--c-violet-rgb) / 0.18); }
-.prefs-row.prefs-music { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-.music-now { display: flex; align-items: center; gap: 10px; margin: 2px 0; }
-.music-now .ui-icon { font-size: 1.05rem; }
-.music-now__text { display: flex; flex-direction: column; min-width: 0; font-size: 0.82rem; color: var(--c-text); }
-.music-now__text strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.music-now__author { font-size: 0.74rem; color: var(--c-text-soft); }
-.music-ctl-row { display: flex; gap: 6px; flex-wrap: wrap; }
-.music-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.music-btn:disabled { opacity: 0.45; cursor: default; }
-.music-btn--discard:not(:disabled):hover { border-color: var(--c-bad); color: var(--c-bad); }
-.music-vol { display: flex; align-items: center; gap: 10px; font-size: 0.74rem; color: var(--c-text-soft); }
-.music-vol input[type="range"] { flex: 1; accent-color: var(--c-accent); }
-.music-discarded { display: flex; flex-direction: column; gap: 6px; }
-.music-discarded textarea {
-  width: 100%; resize: vertical; font-family: var(--font-data); font-size: 0.72rem;
-  color: var(--c-text-soft); background: rgb(var(--c-surface-rgb) / 0.6);
-  border: 1px solid var(--c-border-soft); border-radius: var(--radius-sm); padding: 6px;
-}
-.music-credits summary { cursor: pointer; font-size: 0.78rem; color: var(--c-text-soft); }
-.music-credits summary:hover { color: var(--c-text); }
-.music-credits ol { margin: 8px 0; padding-left: 22px; font-size: 0.72rem; color: var(--c-text-soft); line-height: 1.5; max-height: 220px; overflow-y: auto; }
-.music-credits a { color: var(--c-info); }
-
 /* =====================================================================
    DASHBOARD "DESTINO" — 7 piste di vittoria (decisione #23 esteso)
    Visuale riepilogativa + focus narrativo opzionale. Soglie provvisorie.
