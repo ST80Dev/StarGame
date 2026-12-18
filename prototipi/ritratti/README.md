@@ -29,3 +29,10 @@ Questa cartella **non** fa parte del gioco: non è importata da `src/entry.js` e
 ## Direzione decisa
 
 Teste **disegnate intere** pixel per pixel a 60×72, con luci, ombre e lineamenti già nel disegno: per esempio 6 maschili e 6 femminili, per vista (di fronte e di tre quarti). Lo stesso principio vale per le basi delle altre specie. Il generatore ricolora queste basi (pelle e capelli tramite tavolozze indicizzate) e aggiunge capelli, barbe, abiti e accessori pensati per quelle teste. Se dopo i primi tentativi la qualità non convince, va detto all'utente. Le alternative sono basi in pixel art con licenza CC0 o CC-BY, oppure un disegnatore.
+
+## Nuovo metodo (cartella `teste/`, prima prova)
+
+- `teste/scolpisci.cjs`: strumento di authoring. Scolpisce ogni testa come volume 3D (cranio, orbite, naso, zigomi, labbra, mandibola, palpebre), la illumina da sinistra e la cuoce in matrici fisse 60×72 di indici di tavolozza: base (pelle 0-5, contorno `k`, occhi, sopracciglia, labbra), capelli e abito come strati separati, cotti sulla stessa testa. Scrive `teste/basi.js`. I ritocchi a mano dei singoli pixel vanno in `teste/ritocchi.cjs` (`{ uomoF: [[x, y, 'carattere'], …] }`) e sopravvivono alle ricotture.
+- `teste/teste.js`: ricolora le matrici (rampe di pelle, capelli, stoffa, oro) e compone gli strati. Il gioco userebbe solo questo più `basi.js`: nessun calcolo 3D a runtime.
+- `teste/prova.html`, `teste/zoom.html`: anteprime. `node prototipi/ritratti/teste/scatta.cjs 'prototipi/ritratti/teste/zoom.html?k=uomoF,uomoQ&p=2' out.png`.
+- Stato: 2 teste di prova (uomo, donna × fronte, tre quarti), un'acconciatura ciascuna, uniforme. In attesa del giudizio dell'utente prima di arrivare a 6+6 basi per vista.

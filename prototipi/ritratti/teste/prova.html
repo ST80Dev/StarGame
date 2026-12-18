@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Teste di prova</title>
+<style>body{background:#14161b;color:#e6e8ec;font:14px system-ui,sans-serif;margin:12px}
+.g{display:grid;grid-template-columns:repeat(4,240px);gap:8px}canvas{width:240px;height:288px;image-rendering:pixelated;display:block}</style></head>
+<body><div id="g" class="g"></div>
+<script src="basi.js"></script><script src="teste.js"></script>
+<script>
+const g = document.getElementById('g'), B = TESTE_BASI;
+const prove = [[T_PELLE[1], T_CAPELLI[3], '#3e4a5e'], [T_PELLE[4], T_CAPELLI[0], '#4a5242'], [T_PELLE[6], T_CAPELLI[1], '#4a3e46']];
+for (const [sk, hc, ab] of prove) for (const k of ['uomoF', 'uomoQ', 'donnaF', 'donnaQ']) {
+  const hk = Object.keys(B.capelli).find(n => n.startsWith(k + ':'));
+  g.append(testa(B.teste[k], { pelle: sk, iride: T_IRIDE[[3, 0, 1][prove.findIndex(r => r[0] === sk)]], fem: k.startsWith('donna'), capelli: hc }, [
+    { rows: B.abiti[k + ':uniforme'], pal: t_abito(ab) },
+    { rows: B.capelli[hk], pal: t_strato(hc) }]));
+}
+</script></body></html>
