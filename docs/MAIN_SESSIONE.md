@@ -31,31 +31,61 @@ niente complimenti, le verità scomode per prime.
 - Palette: E · Plancia (barre laterali grigio scuro, centro vista blu-ardesia).
 - Cloud Supabase: resta com'è.
 
-## Passi rimasti (ordine consigliato, decide l'utente)
+## Piano per argomento (scomposizione approvata dall'utente il 2026-12-18)
 
-- **A. Fase 4 · pilota planet-view (shader):** ✅ mergiato (PR #364): `openPlanet` 74–102 ms → 5–8 ms,
-  golden invariato, ripiego CPU verificato. Misure in `docs/AUDIT_2026.md` §7d.
-- **A2. Vista pianeta fluida e leggera:** ✅ mergiato (PR #366): rumore 3D sul guscio, bake CPU = GPU,
-  zoom senza ridisegni durante il gesto, nessun long task all'avvio, PixiJS tolto dal percorso del pianeta
-  (WebGL2 diretto). Misure in `docs/AUDIT_2026.md` §7e. Da decidere al passo C: PixiJS resta in
-  `package.json` ma oggi non è importato da nessuno.
-- **Fix UI:** ✅ mergiati (PR #367–#370): sovrapposizioni mappa, popup flotta, vista sistema, Cantieri & Squadre
-  (`docs/AUDIT_2026.md` §7b).
-- **B. Layout tablet:** barre laterali richiudibili. **Rimandato per scelta dell'utente.**
-- **C. Fase 4 · mappa galassia** — 🔶 in corso (sessione figlia sulla mappa, `js/galaxy-map.js`): (etichette delle regioni sovrapposte,
-  colori troppo saturi), poi system-view. Dopo A2 valutare prima se basta WebGL2
-  diretto/Canvas ottimizzato (vedi §7e: per un solo shader PixiJS costava ~118 kB gzip
-  e ~55–85 ms di init).
-- **D. Arretrati Fase 2:**
-  - **D1** 🔶 in corso (PR su `claude/d1-sim-semplificazione`): `time.js` scomposto, `canPay/pay` unico
-    (`js/stock.js`), façade disposizione/relazione (`js/relations.js`). Dettagli in AUDIT §7b.
-  - **D2** (da fare): scomporre `main.js` (debito principale, blocca la Fase 5), togliere gli alias
-    `ORION.time.*` e il `canPay` locale di main.js, cronaca come dati `{kind,data}` invece di HTML,
-    altre azioni in `js/commands.js`.
-- **E. Fase 5:** pannelli in Preact (solo dopo la scomposizione di `main.js`).
-- **F. M20, bilanciamento** (cambia il gameplay: sempre con approvazione dell'utente e una
-  simulazione prima): incidenti di viaggio opzione C (AUDIT §7c), forza IA
-  opzioni B e C (`docs/AI_FORZA_MILITARE.md`), chiusura M18, controspionaggio M19.
+Ogni sigla è un passo = una sessione figlia = una PR. Ordine consigliato in fondo; decide l'utente.
+Pagina di stato per l'utente: artifact "Plancia Revisione 2026" (aggiornata dalla MAIN a ogni passo).
+
+**Grafica e prestazioni (Fase 4)**
+- **A** ✅ #364 pianeta in shader WebGL2 con ripiego CPU (misure AUDIT §7d).
+- **A2** ✅ #366 pianeta fluido: rumore 3D, zoom senza ridisegni (AUDIT §7e).
+- **C** ✅ #372 galassia Canvas 2D ottimizzata, nessun ridisegno da fermo; PixiJS rimosso (AUDIT §7f).
+- **C2** vista sistema: misurare apertura, zoom e ridisegni; ottimizzare come pianeta e galassia.
+- **C3** costo di `backdrop-filter` su pannelli e finestre: misurare, sostituire con fondi pieni dove pesa.
+
+**Interfaccia e standard visivo (Fase 3 e 5)**
+- Fix UI ✅ #367–#370 (sovrapposizioni, popup flotta, vista sistema, Cantieri & Squadre).
+- **S1** ✅ #374 token di scala (`--fs-*`, `--sp-*`, `--radius-*`, `--z-*`, `--shadow-*`, `--scrim`).
+- **S2** catalogo componenti: una sola classe per chip/badge, finestre, intestazioni di sezione, card,
+  bottoni (in `UI_GUIDE.md`); valori in px scritti nei JS portati ai token; controllo a vista delle
+  82 conversioni em→rem di S1; a capo di "lvl 1"; px rimasti in `css/parts/music.css`.
+- **B** layout tablet (barre laterali richiudibili): **rimandato per scelta dell'utente**.
+- **E1** Preact: componenti base (gli stessi di S2). Solo dopo D2e.
+- **E2** Preact: plancia destra con render incrementale (stato aperto/chiuso e scroll preservati).
+- **E3** Preact: barra sinistra e viste, una vista per PR.
+
+**Codice e architettura (Fase 2)** — D2 è diviso in fette; ogni fetta: golden invariato + smoke esteso verde.
+- **D1** ✅ #371 `time.js` in moduli, pagamenti unici (`js/stock.js`), façade relazioni (`js/relations.js`).
+- **D2a** ciclo di gioco: `runAdvance`, autopausa, invalidazioni in un modulo `app/loop`; via gli alias
+  `ORION.time.*` lasciati da D1; autosave a ogni Impulso.
+- **D2b** comandi: colonizzazione, tributo d'assedio, rinomina flotta e il `canPay` locale di `main.js`
+  in `js/commands.js`.
+- **D2c** cronaca salvata come `{kind,data}`, testo generato solo a schermo (`chronicleEvent`, ~870 righe).
+  **Tocca il formato del save: prima chiedere all'utente se la cronaca delle partite in corso va convertita o persa.**
+- **D2d** stato UI volatile (~55 proprietà appese a `ORION`) in un `ui/store`; preferenze da 4 chiavi
+  `localStorage` a una.
+- **D2e** viste e pannelli in file propri: vista pianeta, dettaglio flotta (~1.680 righe), finestra salvataggi.
+- **D3** dividere `fleet.js` (rotte, logistica, ordini, colonizzazione) e `ai.js` (generazione, intel,
+  guerra). Da valutare dopo D2.
+
+**Test e qualità**
+- **Q1** smoke esteso: tutte le viste, i pannelli e le finestre a 1920×1080 e 1024×768, console e
+  sovrapposizioni (rete di sicurezza per D2).
+- **Q2** riparare lo smoke sui sorgenti (`node scripts/smoke.cjs .` fallisce per il MIME dei moduli).
+
+**Audio**
+- **M1** ✅ #375 lettore + 54 brani CC0/CC-BY (3 h 23 min). Release `music-<hash>` creata dal deploy,
+  zero passi manuali; primo deploy ok (54 file, 188 MB).
+- **M2** ascolto reale dei brani e prova su Firefox e Safari/iPad.
+
+**Bilanciamento e regole (F · M20)** — cambiano il gameplay: ognuno solo con l'ok dell'utente e una simulazione prima.
+- **F1** forza militare IA, opzioni B e C (`docs/AI_FORZA_MILITARE.md`).
+- **F2** incidenti di viaggio, opzione C (AUDIT §7c).
+- **F3** diplomazia: ritarare ultimatum, accomodamento, soccorso, vassalli.
+- **F4** chiusura M18 (reputazione/ICG). **F5** controspionaggio M19. **F6** UI e soglie di vittoria.
+
+**Ordine consigliato:** Q1 → D2a → D2b → D2c → D2d → D2e → E1–E3; S2 in parallelo a D2 solo se non tocca
+gli stessi file; C2 e C3 quando c'è spazio; F1–F6 uno per volta con l'ok dell'utente.
 
 ## Come lanci una sessione figlia
 
