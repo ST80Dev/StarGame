@@ -26,9 +26,9 @@ function headSDF(P) {
     const ax = Math.abs(p[0]), q = [ax, p[1], p[2]];
     let d = ell(p, [0, -5.5, -1], [P.skW, 14.6, 15.6]);                       // cranio
     d = smin(d, ell(p, [0, 4.5, 2.6], [P.faceW, 12.4, 11.3]), 6);               // massa del viso
-    d = smin(d, ell(q, [P.jawX, 12.6, .5], [P.jawR, 6.4, 8]), 6);              // mandibola
-    d = smin(d, sph(p, [0, P.chinY, 8.4], P.chinR), 5);                        // mento
-    d = smin(d, ell(q, [7.4, 3.6, 8.6], [4, 2.8, 3.4]), 3);                    // zigomi
+    d = smin(d, ell(q, [P.jawX, 12.6, .5], [P.jawR, 6.0, 7.6]), 9);              // mandibola
+    d = smin(d, sph(p, [0, P.chinY, 8.4], P.chinR), 7.5);                        // mento
+    d = smin(d, ell(q, [7.4, 3.6, 8.6], [4, 2.8, 3.2]), 4.5);                  // zigomi
     d = smin(d, ell(q, [5.2, 9.6, 10.4], [3.2, 3.4, 2.6]), 2.4);               // guance accanto al naso (piega naso-labiale)
     d = smin(d, cap(q, [2.2, -3.4, 11.6], [9.4, -3.6, 8.8], P.brow), 3);       // arcata sopracciliare
     d = smax(d, -sph(q, [EYE.x, EYE.y, 13.9], 3.7), 2.2);                      // orbite
@@ -50,9 +50,9 @@ const eyeSDF = p => sph([Math.abs(p[0]), p[1], p[2]], [EYE.x, EYE.y, EYE.z], EYE
 const lipSDF = p => Math.min(ell(p, [0, 12.2, 12.4], [4.6, 1.8, 2.5]), ell(p, [0, 14.3, 11.6], [4.1, 2, 2.6]));
 
 const TESTE = {
-  uomo: { fem: 0, skW: 14.4, faceW: 12.2, jawX: 6, jawR: 6.6, chinY: 17.6, chinR: 4.5, brow: 2.3, noseY: 8.6, noseZ: 0, noseW: 1.65, tipR: 2.2,
+  uomo: { fem: 0, skW: 14.4, faceW: 12.2, jawX: 5.2, jawR: 6.2, chinY: 17.4, chinR: 4.6, brow: 2.0, noseY: 8.6, noseZ: 0, noseW: 1.65, tipR: 2.2,
     lipU: 0, lipL: 0, earX: 14, neck: 7.4, lidU: -1.65, lidL: 1.5 },
-  donna: { fem: 1, skW: 13.8, faceW: 11.4, jawX: 5, jawR: 5.6, chinY: 16.6, chinR: 3.9, brow: 1.6, noseY: 8.2, noseZ: -.7, noseW: 1.3, tipR: 1.9,
+  donna: { fem: 1, skW: 13.8, faceW: 11.4, jawX: 4.4, jawR: 5.4, chinY: 16.4, chinR: 4.0, brow: 1.6, noseY: 8.2, noseZ: -.7, noseW: 1.3, tipR: 1.9,
     lipU: .3, lipL: .5, earX: 12.6, neck: 6.3, lidU: -1.95, lidL: 1.55 },
 };
 
@@ -182,7 +182,15 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
 const TH = { s: [.9, .77, .62, .48, .35], h: [.97, .84, .64, .47, .32], o: [.95, .8, .56, .4, .27] };
 const tone = (t, th) => { const k = th.findIndex(v => t >= v); return k < 0 ? 5 : k; };
 // divide la cottura in strati: base (pelle, occhi, labbra), capelli, abito
+function soften(px) {
+  const g = px.map(r => r.map(c => c && c.sh));
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const c = px[y][x]; if (!c || c.mat !== 's') continue;
+    let s = c.sh * 4, n = 4; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = px[y + dy][x + dx]; if (q && q.mat === 's') { s += g[y + dy][x + dx]; n++; } }
+    c.sh = s / n; }
+  return px;
+}
 function layers(px) {
+  soften(px);
   const base = [], hair = [], cloth = [];
   for (let y = 0; y < H; y++) { const b = [], h = [], c = []; for (let x = 0; x < W; x++) { const q = px[y][x]; b.push('.'); h.push('.'); c.push('.');
       if (!q) continue; const m = q.mat, t = q.sh;
@@ -207,7 +215,7 @@ function layers(px) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = owner(x, y); if (!o) continue; const q = px[y][x];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; const o2 = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? null : owner(xx, yy);
       const q2 = o2 && px[yy][xx];
-      if (!o2 || (o2 !== o && q.z - q2.z > 1.2)) { outl[o].push([x, y, 0]); break; } if (o2 === o && q.z - q2.z > (dy > 0 ? 2.2 : 3.4)) { outl[o].push([x, y, dy > 0 ? 1 : 0]); break; } } }
+      if (!o2 || (o2 !== o && q.z - q2.z > 1.2)) { outl[o].push([x, y, 0]); break; } if (o2 === o && q.z - q2.z > (dy > 0 ? 3.0 : 3.6)) { outl[o].push([x, y, dy > 0 ? 1 : 0]); break; } } }
   for (const o of 'bhc') for (const [x, y, soft] of outl[o]) grids[o][y][x] = soft && /[0-4]/.test(grids[o][y][x]) ? '5' : 'k';
   return { base: base.map(r => r.join('')), hair: hair.map(r => r.join('')), cloth: cloth.map(r => r.join('')) };
 }
