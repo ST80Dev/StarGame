@@ -261,6 +261,11 @@ letter-spacing 15 (15) → 7 (1: `0`). Testi sotto 0.70rem nelle viste catturate
 seed fisso): 0,9–6,8% di pixel diversi a 1920×1080, 2,3–12,7% a 1024×768, quasi tutti spostamenti di 1-2 px del testo;
 immagini in `docs/fix-ui/s1-*`. Golden invariato.
 
+Colonna sonora (2026-12-17): lettore `js/music.js` (shuffle bag da seme in `localStorage['orion.music']`, dissolvenza
+incrociata Web Audio, avvio alla prima interazione, scarta brano + elenco copiabile, crediti in Preferenze) e catalogo
+`js/music-catalog.js`: 54 brani CC0/CC-BY da OpenGameArt, 3 h 23 min, AAC `.m4a`. Audio fuori dal repo: il deploy su `main`
+costruisce/riusa da sé la release `music-<hash del catalogo>` e la copia in `dist/music/`; senza file il lettore si nasconde.
+
 ## 7c. Viaggi e incidenti (2026-11-21)
 
 Simulazione su 1130 destinazioni (20 partite) + 160 viaggi reali: un incidente è quasi sempre lieve

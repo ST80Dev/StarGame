@@ -63,6 +63,8 @@ import '../js/journal.js';
 import '../js/save.js';
 import '../js/tutorial.js';
 import '../js/newgame.js';
+import '../js/music-catalog.js';
+import '../js/music.js';
 import '../js/main.js';
 
 /* Fase 4: renderer GPU della sfera planetaria (WebGL2 diretto, passo A2),

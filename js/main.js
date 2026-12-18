@@ -12103,10 +12103,13 @@ function openPrefsModal() {
           'battaglia · <strong>Eventi forti</strong>: solo quando perdi un difensore o l\'assedio si chiude · ' +
           '<strong>Mai</strong>: nessuna apertura automatica (resta tutto in cronaca).</span>' +
         '</div>' +
+        /* Colonna sonora (js/music.js): sezione autonoma, preferenza di dispositivo. */
+        (ORION.music && ORION.music.prefsHtml ? ORION.music.prefsHtml() : '') +
       '</div>' +
     '</div>';
   host.hidden = false;
   if (typeof ORION.injectStaticSvgIcons === 'function') ORION.injectStaticSvgIcons(host);
+  if (ORION.music && ORION.music.bindPrefs) ORION.music.bindPrefs(host);
 
   host.querySelector('input[data-pref="confirmActions"]').addEventListener('change', function (e) {
     ORION.prefs.confirmActions = !!e.target.checked;

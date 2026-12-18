@@ -314,6 +314,27 @@
       '<rect x="14" y="4" width="4" height="16" fill="currentColor" stroke="none"/>'
     ),
 
+    /* Music — nota doppia (lettore musicale, colonna sonora). */
+    music: svg(
+      '<path d="M9 18V5l12-2v13"/>' +
+      '<circle cx="6" cy="18" r="3"/>' +
+      '<circle cx="18" cy="16" r="3"/>'
+    ),
+
+    /* Volume — altoparlante con onde (audio attivo). */
+    volume: svg(
+      '<polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="currentColor" stroke="none"/>' +
+      '<path d="M15.5 8.5a5 5 0 0 1 0 7"/>' +
+      '<path d="M19 5a10 10 0 0 1 0 14"/>'
+    ),
+
+    /* VolumeOff — altoparlante con X (silenzio). */
+    volumeOff: svg(
+      '<polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="currentColor" stroke="none"/>' +
+      '<line x1="16" y1="9" x2="22" y2="15"/>' +
+      '<line x1="22" y1="9" x2="16" y2="15"/>'
+    ),
+
     /* Step — triangolo + barra verticale (singolo Impulso, ⏵Ι). */
     step: svg(
       '<polygon points="5,4 16,12 5,20" fill="currentColor" stroke="none"/>' +

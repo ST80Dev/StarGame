@@ -20,7 +20,76 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Colonna sonora (solo push su main, mai sulle PR). Release `music-<hash>`
+  # con hash = sha256 di js/music-catalog.js + scripts/music-release.cjs.
+  # Esiste → riusata. Non esiste → brani scaricati da OpenGameArt (sha256
+  # verificato), normalizzati, codificati in AAC e pubblicati. Qualunque
+  # errore qui NON blocca il deploy: si ripiega sull'ultima release music-*
+  # o si esce senza musica, con un warning. Output `tag`: release da usare.
+  music:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    continue-on-error: true
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: hash
+        run: echo "tag=music-$(cat js/music-catalog.js scripts/music-release.cjs | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - id: exists
+        run: |
+          # Una bozza è un caricamento interrotto (deploy cancellato): si rifà.
+          DRAFT=$(gh release view "${{ steps.hash.outputs.tag }}" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$DRAFT" = "false" ]; then
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          else
+            [ "$DRAFT" = "true" ] && gh release delete "${{ steps.hash.outputs.tag }}" --cleanup-tag --yes
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          fi
+      - id: build
+        if: steps.exists.outputs.ok == '0'
+        continue-on-error: true
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg unzip
+          node scripts/music-release.cjs out-music
+          TAG="${{ steps.hash.outputs.tag }}"
+          # Bozza → caricamento → pubblicazione: una release pubblicata è sempre completa.
+          gh release create "$TAG" out-music/*.m4a --draft --target "$GITHUB_SHA" --title "Colonna sonora ($TAG)" \
+            --notes "Asset audio della colonna sonora, generati dal deploy da js/music-catalog.js. Crediti e licenze: music/README.md."
+          gh release edit "$TAG" --draft=false
+          echo "Release $TAG: $(ls out-music | wc -l) file, $(du -sh out-music | cut -f1)"
+      - id: pick
+        run: |
+          TAG="${{ steps.hash.outputs.tag }}"
+          if [ "${{ steps.exists.outputs.ok }}" = "1" ] || [ "${{ steps.build.outcome }}" = "success" ]; then
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          else
+            PREV=$(gh release list --limit 50 --json tagName,createdAt,isDraft --jq '[.[] | select((.tagName | startswith("music-")) and (.isDraft | not))] | sort_by(.createdAt) | reverse | .[0].tagName // ""')
+            echo "::warning::Colonna sonora $TAG non costruita: uso ${PREV:-nessuna musica}"
+            echo "tag=$PREV" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Tieni solo le ultime 2 release music-*
+        if: steps.build.outcome == 'success'
+        run: |
+          gh release list --limit 50 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("music-"))] | sort_by(.createdAt) | reverse | .[2:] | .[].tagName' |
+          while read -r OLD; do
+            [ -n "$OLD" ] && gh release delete "$OLD" --cleanup-tag --yes || true
+          done
+
   build:
+    needs: music
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,13 +100,24 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # Musica: asset della release scelta dal job `music` (vuoto sulle PR o se
+      # non c'è nessuna release) → dist/music/. Non bloccante.
+      - name: Colonna sonora in dist/music
+        if: needs.music.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/music
+          gh release download "${{ needs.music.outputs.tag }}" -R "${{ github.repository }}" -D dist/music --pattern '*.m4a' \
+            || echo "::warning::Asset di ${{ needs.music.outputs.tag }} non scaricati: il sito esce senza musica"
+          echo "File musicali: $(ls dist/music | wc -l) · $(du -sh dist/music | cut -f1)"
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
           path: dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.build.result == 'success' }}
     needs: build
     runs-on: ubuntu-latest
     environment:
