@@ -43,11 +43,6 @@ const MIME = {
    (`<passo>: <dettaglio>`). Togliere la voce quando il bug è risolto; con
    --strict falliscono comunque. */
 const KNOWN_ISSUES = [
-  { id: /^crews: /, ref: 'Equipaggi: js/crew-roster.js chiama window.navigateView / renderLeftPanel / openSystem / openPlanet / saveUiPrefs / planetForColony / crewShortLabel, che con il bundle Vite (Fase 1) non sono più globali: "Apri Roster" e i clic sulle righe non fanno nulla. Stesso difetto per window.bodyTagHtml in js/colony-deck.js. Segnalato nella PR dello smoke esteso.' },
-  { id: /^modale salvataggi \(x\): /, ref: 'Salvataggi: la X (index.html, data-action="save-close") chiude solo se il clic cade sul bottone e non sull\'icona: initSaveControls (js/main.js) controlla e.target.matches(\'[data-action="save-close"]\') invece di closest(). Al centro della X il bersaglio è lo <span data-icon="close">, quindi non succede nulla.' },
-  { id: /^modale (manda flotta|nuova flotta|invio a anomalia) \(esc\): /, ref: 'Wizard flotta (openFleetDetail, js/main.js): nessun gestore di Esc; si chiude solo con X o scrim.' },
-  { id: /sovrapposti: .*(breadcrumb__type|crumb-chip)/, ref: 'Vista Pianeta a 1024×768: il titolo del corpo (span.breadcrumb__type «Pianeta forestale») e il chip di stato (span.crumb-chip) si sovrappongono alle voci del breadcrumb (Galassia › gruppo › sistema): testo illeggibile in cima alla colonna centrale. A 1920×1080 non succede.' },
-  { id: /sovrapposti: span\.deck-res__label .* × span\.po-(label|glyph)/, ref: 'Vista Pianeta a 1024×768: le card risorse della plancia colonia (deck-res) coprono le etichette dell\'overlay del pianeta (po-label / po-glyph, es. «Insediamento»).' },
 ];
 
 (async () => {
@@ -210,11 +205,13 @@ const KNOWN_ISSUES = [
      aria-modal, un host `[data-bind$="-modal"]` oppure una classe che finisce
      in -overlay / -modal (alcuni picker non dichiarano il ruolo). La funzione
      in pagina li marca con data-smoke-dlg, così i selettori restano semplici. */
+  /* aria-hidden="true" esclude le decorazioni di scena con classe *-overlay
+     (es. .planet-overlay della vista Pianeta), che non sono dialog. */
   await page.addInitScript(() => {
     window.__smokeDialogs = () => {
       const isDlg = el => el.matches('[role=dialog], [role=alertdialog], [aria-modal=true], [data-bind$="-modal"]') ||
         [...el.classList].some(c => /-(overlay|modal)$/.test(c) && c !== 'cinematic-overlay');
-      const open = [...document.querySelectorAll('body *')].filter(el => isDlg(el) && !el.matches('[data-bind=main-menu]') &&
+      const open = [...document.querySelectorAll('body *')].filter(el => isDlg(el) && !el.matches('[data-bind=main-menu], [aria-hidden=true]') &&
         !el.closest('[hidden]') && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden' &&
         !el.parentElement.closest('[data-smoke-dlg-tmp]') && (el.setAttribute('data-smoke-dlg-tmp', ''), true));
       document.querySelectorAll('[data-smoke-dlg-tmp]').forEach(el => el.removeAttribute('data-smoke-dlg-tmp'));

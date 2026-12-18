@@ -415,3 +415,40 @@ describe('tributi diplomatici sulle risorse vere (colony.stock)', () => {
     expect(civ.allianceWarning).toBe(null);
   });
 });
+
+describe('funzioni della shell condivise: solo via ORION.ui', () => {
+  /* Con il bundle Vite main.js è un modulo ES: le sue funzioni non sono più
+     globali di window. Un altro modulo che le cerca su window/root/globalThis
+     non trova nulla e il clic muore in silenzio (bug Equipaggi, smoke #377). */
+  it('nessun modulo chiama funzioni di main.js come globali di window', () => {
+    const fs = require('fs'), path = require('path');
+    const dir = path.join(path.dirname(require.resolve('./harness.cjs')), '..', 'js');
+    const main = fs.readFileSync(path.join(dir, 'main.js'), 'utf8');
+    const names = [...main.matchAll(/^(?:async )?function (\w+)/gm)].map((m) => m[1]);
+    const re = new RegExp('\\b(?:window|root|globalThis)\\.(' + names.join('|') + ')\\b');
+    const bad = [];
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.endsWith('.js') || f === 'main.js') continue;
+      fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach((l, i) => {
+        const m = l.match(re);
+        if (m) bad.push(f + ':' + (i + 1) + ' ' + m[1]);
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+  it('ORION.ui espone le funzioni usate da crew-roster e colony-deck', () => {
+    const fs = require('fs'), path = require('path');
+    const dir = path.join(path.dirname(require.resolve('./harness.cjs')), '..', 'js');
+    const main = fs.readFileSync(path.join(dir, 'main.js'), 'utf8');
+    const block = main.match(/ORION\.ui = Object\.assign\(ORION\.ui \|\| \{\}, \{([\s\S]*?)\}\);/);
+    expect(block).not.toBe(null);
+    const exposed = new Set(block[1].split(',').map((s) => s.trim()).filter(Boolean));
+    const used = new Set();
+    for (const f of ['crew-roster.js', 'colony-deck.js']) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      for (const m of src.matchAll(/(?:UI\(\)|ORION\.ui)\.(\w+)/g)) used.add(m[1]);
+    }
+    expect([...used].filter((n) => !exposed.has(n))).toEqual([]);
+    for (const n of exposed) expect(main).toMatch(new RegExp('^function ' + n + '\\b', 'm'));
+  });
+});

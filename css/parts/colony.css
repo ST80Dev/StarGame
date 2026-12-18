@@ -1675,6 +1675,14 @@
 @media (max-width: 999px) {
   .planet-overlay { display: none; }
 }
+/* Stesso criterio sulla larghezza reale della colonna centrale: sotto i
+   760px le card della plancia colonia (risorse a sinistra, coda a destra)
+   lasciano alla sfera meno spazio delle etichette dell'overlay, che
+   finirebbero coperte. Fase e capitale restano nella plancia e nel
+   breadcrumb. */
+@container stage (max-width: 760px) {
+  .planet-overlay { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .planet-overlay__orbit,
   .pm,
