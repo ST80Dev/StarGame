@@ -31,7 +31,7 @@
   display: flex;
   align-items: center;
   gap: clamp(6px, 1vw, 12px);
-  padding: 0 10px;
+  padding: 0 var(--sp-5);
   background: var(--c-panel);
   border: 2px solid var(--c-border-strong);
   border-radius: var(--radius);
@@ -39,23 +39,23 @@
   backdrop-filter: blur(6px);
 }
 
-.hud-top__brand { display: flex; align-items: center; gap: 10px; }
+.hud-top__brand { display: flex; align-items: center; gap: var(--sp-5); }
 .brand-mark {
   color: var(--c-accent);
-  font-size: 1.4rem;
+  font-size: var(--fs-3xl);
   text-shadow: var(--glow-accent);
 }
 .brand-title {
   font-family: var(--font-display);
-  font-size: 1.15rem;
-  letter-spacing: 0.18em;
+  font-size: var(--fs-2xl);
+  letter-spacing: var(--ls-2xl);
   color: var(--c-text);
   text-transform: uppercase;
 }
 
 .resource-bar {
   display: flex;
-  gap: 5px;
+  gap: var(--sp-2);
   flex: 0 1 auto;
   margin-right: auto;
   /* Cedevole: quando l'header si stringe, è la barra risorse a dare strada
@@ -69,14 +69,14 @@
 .resource {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
   background: rgb(var(--c-surface-rgb) / 0.7);
   border: 1px solid var(--c-border);
   border-radius: var(--radius-sm);
   white-space: nowrap;
 }
-.resource__icon { color: var(--c-accent); font-size: 1rem; text-shadow: none; }
+.resource__icon { color: var(--c-accent); font-size: var(--fs-xl); text-shadow: none; }
 /* Coloring tematico per-risorsa nell'HUD top — coerente con i glifi
    `.res-icon--*` usati nei costi/produzione (vedi sotto). Uniforma lo
    "standard visivo" del progetto: ogni risorsa ha il suo colore ovunque. */
@@ -86,60 +86,60 @@
 .resource[data-resource="acqua"]   .resource__icon { color: var(--c-info); text-shadow: none; }
 .resource__label {
   font-family: var(--font-display);
-  font-size: 0.70rem;
+  font-size: var(--fs-2xs);
   color: var(--c-text-soft);
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--ls-xl);
 }
 /* Header stretto (tablet landscape / finestra ridotta, prima dei breakpoint
    mobile): le sigle risorsa spariscono, restano icona + valore — così i
    controlli del tempo non vengono mai schiacciati né tagliati. */
 @media (max-width: 1450px) {
   .resource__label { display: none; }
-  .resource { gap: 5px; padding: 5px 7px; }
+  .resource { gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); }
 }
 .resource__value {
   font-family: var(--font-data);
-  font-size: 1rem;
+  font-size: var(--fs-xl);
   font-variant-numeric: tabular-nums;
   color: var(--c-text);
 }
 
 /* La popolazione non è una risorsa stoccata come le altre 4: la separo con un
    margine e un accento ambra per segnalarne la natura diversa (§9). */
-.resource--pop { margin-left: 6px; }
+.resource--pop { margin-left: var(--sp-3); }
 .resource--pop .resource__icon {
   color: var(--c-amber);
   text-shadow: none;
 }
 
-.hud-top__indices { display: flex; gap: 5px; }
+.hud-top__indices { display: flex; gap: var(--sp-2); }
 .index {
   display: flex;
   flex-direction: column;
   align-items: center;
   min-width: 52px;
-  padding: 4px 8px;
+  padding: var(--sp-2) var(--sp-4);
   border: 1px solid var(--c-border);
   border-radius: var(--radius-sm);
   background: rgb(var(--c-surface-rgb) / 0.65);
 }
 .index__label {
   font-family: var(--font-display);
-  font-size: 0.70rem;
-  letter-spacing: 0.18em;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-2xl);
   color: var(--c-text-soft);
   text-transform: uppercase;
 }
 .index__value {
   font-family: var(--font-data);
-  font-size: 1.1rem;
+  font-size: var(--fs-xl);
   font-variant-numeric: tabular-nums;
   color: var(--c-text);
 }
 .index--icg .index__value  { color: var(--c-accent-warm); }
 .index--rep .index__value  { color: var(--c-accent); }
-.index--date .index__value { color: var(--c-text); font-size: 0.95rem; letter-spacing: 0.04em; }
+.index--date .index__value { color: var(--c-text); font-size: var(--fs-lg); letter-spacing: var(--ls-sm); }
 
 /* =====================================================================
    Corpo principale a tre colonne
@@ -159,100 +159,100 @@
   min-height: 0;
 }
 .panel__header {
-  padding: 11px 14px;
+  padding: var(--sp-6) var(--sp-7);
   border-bottom: 1px solid var(--c-border);
   background: linear-gradient(180deg, rgb(var(--c-accent-rgb) / 0.05), transparent);
 }
 .panel__title {
   font-family: var(--font-display);
-  font-size: 0.82rem;
-  letter-spacing: 0.18em;
+  font-size: var(--fs-md);
+  letter-spacing: var(--ls-2xl);
   text-transform: uppercase;
   color: var(--c-text-soft);
   text-shadow: none;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-4);
 }
 .panel__title-icon {
   color: var(--c-accent-warm);        /* "casa" = ambra, coerente con roster/colonia */
-  font-size: 0.95rem;
+  font-size: var(--fs-lg);
 }
-.panel__content { padding: 12px 14px; overflow-y: auto; flex: 1; }
-.panel__note { margin-top: 14px; font-size: 0.84rem; color: var(--c-text-soft); line-height: 1.55; }
-.panel__note--target { margin-top: 8px; font-size: 0.78rem; color: var(--c-text-faint); font-style: italic; }
+.panel__content { padding: var(--sp-6) var(--sp-7); overflow-y: auto; flex: 1; }
+.panel__note { margin-top: var(--sp-7); font-size: var(--fs-md); color: var(--c-text-soft); line-height: 1.55; }
+.panel__note--target { margin-top: var(--sp-4); font-size: var(--fs-sm); color: var(--c-text-faint); font-style: italic; }
 /* PR-B: panel note con icona inline (warning, info, …) — UI_GUIDE §3 */
 .panel__note--warn { color: var(--c-text); }
-.panel__note-icon { font-size: 0.95rem; vertical-align: -0.18em; margin-right: 3px; }
+.panel__note-icon { font-size: var(--fs-lg); vertical-align: -0.18em; margin-right: var(--sp-2); }
 .panel__note-icon--warn { color: var(--c-warn); }
 .panel__note-icon--info { color: var(--c-info); }
 /* Feedback utente 2026-06-15: tabella costo colonizzazione con confronto
    "richiesto / disponibile" e deficit evidenziato. Aiuta a programmare. */
-.cost-table { margin: 4px 0 8px; display: flex; flex-direction: column; gap: 3px; }
+.cost-table { margin: var(--sp-2) 0 var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
 .cost-row {
   display: grid;
   grid-template-columns: 5.6em 5.4em 4.4em 1fr;
   align-items: baseline;
-  gap: 6px;
-  font-size: 0.82rem;
+  gap: var(--sp-3);
+  font-size: var(--fs-md);
   font-family: var(--font-data, inherit);
-  padding: 3px 6px;
-  border-radius: 4px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
   background: rgb(var(--c-info-rgb) / 0.06);
 }
 .cost-row__label { color: var(--c-text-soft); font-weight: 500; }
 .cost-row__req { color: var(--c-text); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .cost-row__have { color: var(--c-text-faint); text-align: right; font-variant-numeric: tabular-nums; }
-.cost-row__short { color: var(--c-bad); font-weight: 600; font-size: 0.78rem; }
+.cost-row__short { color: var(--c-bad); font-weight: 600; font-size: var(--fs-sm); }
 .cost-row--ok .cost-row__req { color: var(--c-good); }
 .cost-row--short {
   background: rgb(var(--c-bad-rgb) / 0.1);
   border-left: 2px solid var(--c-bad);
 }
 .sysinfo__sub-aux {
-  font-size: 0.72rem; color: var(--c-text-faint); font-weight: normal;
+  font-size: var(--fs-xs); color: var(--c-text-faint); font-weight: normal;
   font-style: italic;
 }
 .panel__note--accessory {
-  font-size: 0.76rem; color: var(--c-text-faint); margin-top: 4px;
-  padding-left: 8px; border-left: 2px solid rgb(var(--c-info-rgb) / 0.18);
+  font-size: var(--fs-sm); color: var(--c-text-faint); margin-top: var(--sp-2);
+  padding-left: var(--sp-4); border-left: 2px solid rgb(var(--c-info-rgb) / 0.18);
 }
 .panel__note--accessory strong { color: var(--c-text-soft); }
 /* Feedback utente 2026-06-15: blocco costo colonizzazione integrato nella
    action bar in basso (viewport__actionbar). Padding ridotto, sezioni più
    compatte, dato che la card vive in spazio limitato. */
 .bodyinfo__cost {
-  margin-top: 6px;
-  padding-top: 6px;
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
   border-top: 1px dashed var(--c-border);
 }
 .bodyinfo__cost .sysinfo__sub {
-  margin: 2px 0 4px;
-  font-size: 0.78rem;
+  margin: var(--sp-1) 0 var(--sp-2);
+  font-size: var(--fs-sm);
 }
-.bodyinfo__cost .cost-table { margin: 2px 0 4px; }
+.bodyinfo__cost .cost-table { margin: var(--sp-1) 0 var(--sp-2); }
 .bodyinfo__cost .cost-row {
-  font-size: 0.78rem;
-  padding: 2px 5px;
+  font-size: var(--fs-sm);
+  padding: var(--sp-1) var(--sp-2);
 }
 .bodyinfo__cost .panel__note {
-  font-size: 0.74rem;
-  margin: 3px 0;
+  font-size: var(--fs-xs);
+  margin: var(--sp-2) 0;
 }
 .bodyinfo__cost .panel__note--accessory {
-  font-size: 0.72rem;
-  padding-left: 6px;
-  margin: 3px 0;
+  font-size: var(--fs-xs);
+  padding-left: var(--sp-3);
+  margin: var(--sp-2) 0;
 }
 
 /* --- Lista di navigazione --- */
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-5);
   width: 100%;
-  padding: 9px 12px;
-  font-size: 0.85rem;
+  padding: var(--sp-4) var(--sp-6);
+  font-size: var(--fs-base);
   text-align: left;
   color: var(--c-text-soft);
   background: transparent;
@@ -300,9 +300,9 @@
   height: 28px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  z-index: 6;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-6);
+  z-index: var(--z-bar-top);
   background: rgb(var(--c-surface-rgb) / 0.6);
   border-bottom: 1px solid var(--c-border-soft);
   backdrop-filter: blur(4px);
@@ -316,20 +316,20 @@
 .viewport__placeholder { text-align: center; color: var(--c-text-faint); user-select: none; }
 .viewport__glyph {
   display: block;
-  font-size: 3.2rem;
+  font-size: var(--fs-jumbo);
   color: var(--c-accent-dim);
   text-shadow: var(--glow-accent);
-  margin-bottom: 12px;
+  margin-bottom: var(--sp-6);
   animation: pulse 4s ease-in-out infinite;
 }
 .viewport__caption {
   font-family: var(--font-display);
-  letter-spacing: 0.3em;
-  font-size: 0.95rem;
+  letter-spacing: var(--ls-2xl);
+  font-size: var(--fs-lg);
   color: var(--c-text-soft);
-  margin: 0 0 6px;
+  margin: 0 0 var(--sp-3);
 }
-.viewport__hint { font-size: 0.78rem; margin: 0; }
+.viewport__hint { font-size: var(--fs-sm); margin: 0; }
 
 @keyframes pulse {
   0%, 100% { opacity: 0.55; transform: scale(1); }
