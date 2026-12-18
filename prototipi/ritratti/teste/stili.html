@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Stili</title>
+<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(8,120px);gap:6px}canvas{width:120px;height:144px;image-rendering:pixelated}</style></head>
+<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, q = new URLSearchParams(location.search), g = document.getElementById('g');
+const ks = (q.get('k') || 'm1,f1').split(','), sk = T_PELLE[+(q.get('p') || 2)], hc = T_CAPELLI[+(q.get('c') || 2)];
+for (const k of ks) for (const v of ['F', 'Q']) { const kv = k + v;
+  const hs = Object.keys(B.capelli).filter(n => n.startsWith(kv + ':')), bs = Object.keys(B.barbe).filter(n => n.startsWith(kv + ':'));
+  const combos = hs.map(h => [h, null]).concat(bs.map((b, i) => [hs[i % hs.length], b]));
+  for (const [h, b] of combos) { const st = [{ rows: B.abiti[kv + ':uniforme'], pal: t_abito('#3e4a5e') }, { rows: B.capelli[h], pal: t_strato(hc) }];
+    if (b) st.splice(1, 0, { rows: B.barbe[b], pal: t_strato(hc) });
+    g.append(testa(B.teste[kv], { pelle: sk, iride: T_IRIDE[0], fem: k[0] === 'f', capelli: hc }, st)); } }
+</script></body></html>

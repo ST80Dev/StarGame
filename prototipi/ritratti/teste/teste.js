@@ -60,3 +60,31 @@ function testa(base, o, strati = []) {
   }
   ctx.putImageData(im, 0, 0); return cv;
 }
+
+/* ---------- generatore: un ritratto deterministico dal seed (zero Math.random) ---------- */
+function t_rng(seed) { let h = 2166136261; for (const c of String(seed)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } let a = h >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const t_pick = (r, a) => a[Math.floor(r() * a.length)];
+const t_wpick = (r, a) => { const tot = a.reduce((s, [, w]) => s + w, 0); let x = r() * tot; for (const [v, w] of a) { if ((x -= w) < 0) return v; } return a[0][0]; };
+const T_GRIGI = ['#6e6a66', '#8e8a84', '#b8b4ae'];
+const T_UNIFORMI = ['#3e4a5e', '#4a5242', '#4a3e46', '#3c3c44', '#5a5048', '#2e3a44'];
+const T_MOSTRINE = [['#8a3a34', '#3a5a86'], ['#a08a4a', '#3a3a3a'], ['#3a6a5a', '#8a8a8a'], ['#6a3a6a', '#a08a4a']];
+const T_ANZIANI = { m4: 1, f4: 1 };
+/* opt: { sesso:'m'|'f', vista:'F'|'Q' }. Ritorna { canvas, scelta } */
+function ritratto(seed, opt = {}) {
+  const B = TESTE_BASI, r = t_rng('ritratto|' + seed);
+  const sesso = opt.sesso || (r() < .5 ? 'm' : 'f'), vista = opt.vista || (r() < .5 ? 'F' : 'Q');
+  const testaId = sesso + (1 + Math.floor(r() * 6)), kv = testaId + vista, anz = !!T_ANZIANI[testaId];
+  const pelle = t_pick(r, T_PELLE), iride = t_pick(r, T_IRIDE);
+  const capelli = anz && r() < .75 ? t_pick(r, T_GRIGI) : t_pick(r, T_CAPELLI);
+  const stile = sesso === 'm' ? t_wpick(r, [['corti', 3], ['rasati', 2], ['ricci', 2], ['coda', 1], [null, anz ? 2 : .6]])
+                              : t_wpick(r, [['lunghi', 3], ['caschetto', 2], ['raccolti', 2], ['cortif', 2]]);
+  const barba = sesso === 'm' && r() < .45 ? t_wpick(r, [['piena', 2], ['corta', 2], ['baffi', 1], ['pizzetto', 1]]) : null;
+  const abito = t_pick(r, T_UNIFORMI), most = t_pick(r, T_MOSTRINE);
+  const palCap = stile === 'rasati' ? t_strato(t_hexOf(T_MIX(T_HEX(capelli), T_HEX(pelle), .45))) : t_strato(capelli);
+  const strati = [{ rows: B.abiti[kv + ':uniforme'], pal: t_abito(abito, most) }];
+  if (barba) strati.push({ rows: B.barbe[kv + ':' + barba], pal: t_strato(capelli) });
+  if (stile) strati.push({ rows: B.capelli[kv + ':' + stile], pal: palCap });
+  const canvas = testa(B.teste[kv], { pelle, iride, fem: sesso === 'f', capelli }, strati);
+  return { canvas, scelta: { testa: testaId, vista, stile: stile || 'calvo', barba } };
+}
