@@ -93,7 +93,7 @@ Prima di qualunque modifica a CSS, HTML strutturale o nuovi widget: leggi `UI_GU
 - **Golden replay** (`tests/golden.test.mjs`): 3 seed × 3000 Impulsi, hash per sezione del save vs `tests/golden/baseline.json`. Un refactor NON deve cambiarlo. Se una modifica cambia il gameplay di proposito: `npm run golden:write` + spiegare nel commit quali sezioni cambiano e perché.
 - Assedi: `tests/siege.test.mjs` (36 scenari deterministici colonia/stazione vs `tests/golden/siege-baseline.json`).
 - Test mirati: `tests/sim.test.mjs` (harness `tests/harness.cjs`: contesto vm isolato, `load()` → `ctx.ORION`). Test storici in `tests/legacy/` (girano sotto Vitest).
-- **Smoke end-to-end:** `node scripts/smoke.cjs dist` (o `.` per i sorgenti) — Playwright, flusso nuova partita → viste → eventi → reload; `--shots <dir>` per gli screenshot.
+- **Smoke end-to-end:** `npm run build && node scripts/smoke.cjs dist` (lavorare su `dist`: i sorgenti `.` falliscono per i MIME dei moduli) — Playwright, seed fisso: tutte le viste, linguette della plancia, plancia colonia, modali (chiusura con X/Esc/scrim), Impulsi, reload; controlla errori JS, misure zero, sovrapposizioni, scroll orizzontale; `--size 1024x768`, `--shots <dir>`, `--verbose`; bug noti tollerati nella lista `KNOWN_ISSUES` dello script (`--strict` li fa fallire). Da far girare a entrambe le risoluzioni prima e dopo ogni fetta di D2.
 - Deploy: GitHub Action `.github/workflows/deploy.yml` (test + build + Pages). Richiede Settings → Pages → Source = "GitHub Actions".
 
 ---
