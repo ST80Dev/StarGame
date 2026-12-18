@@ -66,10 +66,90 @@
   --font-data:    "JetBrains Mono", "SF Mono", "Consolas", "Roboto Mono", ui-monospace, monospace;
   --font-text:    "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
 
-  /* --- Geometria --- */
-  --gap:          12px;
-  --radius:       5px;
-  --radius-sm:    3px;
+  /* --- Token di SCALA (Revisione 2026, passo S1 — UI_GUIDE §2/§5/§12) ---
+     Nel CSS non si scrivono a mano taglie, spaziature, raggi, livelli,
+     ombre o scrim: si usa un gradino di questa scala. Pochi gradini,
+     arrotondando al più vicino. Lettura da JS (canvas): vedi UI_GUIDE §12. */
+
+  /* Testo (rem, base 16px) — tabella di UI_GUIDE §2. Floor: --fs-2xs. */
+  --fs-2xs:  0.70rem;   /* mini: etichette laterali UPPER (rare)         */
+  --fs-xs:   0.74rem;   /* badge / chip / pill / contatori               */
+  --fs-sm:   0.78rem;   /* sub / meta / descrizioni brevi                */
+  --fs-md:   0.82rem;   /* body compatto, header di sezione              */
+  --fs-base: 0.88rem;   /* body principale (item, launcher, scheda)      */
+  --fs-lg:   0.95rem;   /* titoli di card, valori in evidenza, icone std */
+  --fs-xl:   1.05rem;   /* titoli di blocco, icone hero                  */
+  --fs-2xl:  1.2rem;    /* titoli di vista                               */
+  --fs-3xl:  1.4rem;    /* titolo hero, brand, modale principale         */
+  --fs-4xl:  1.6rem;    /* titoli del menu principale                    */
+  --fs-display: 2.4rem; /* numeri e glyph di grande formato              */
+  --fs-jumbo:   3.2rem; /* glyph decorativo di vista vuota               */
+
+  /* Spaziature (padding / margin / gap): --sp-N = N × 2px. */
+  --sp-px: 1px;         /* filo: solo micro-allineamenti                 */
+  --sp-1:  2px;
+  --sp-2:  4px;
+  --sp-3:  6px;
+  --sp-4:  8px;
+  --sp-5:  10px;
+  --sp-6:  12px;
+  --sp-7:  14px;
+  --sp-8:  16px;
+  --sp-10: 20px;
+  --sp-12: 24px;
+  --sp-14: 28px;
+
+  /* Spaziatura delle lettere (em: segue la taglia del testo). */
+  --ls-xs:  0.02em;
+  --ls-sm:  0.04em;
+  --ls-md:  0.06em;
+  --ls-lg:  0.08em;
+  --ls-xl:  0.12em;   /* etichette UPPER piccole */
+  --ls-2xl: 0.18em;   /* brand, titoli spaziati  */
+
+  /* Raggi (§5). */
+  --radius-sm:    3px;     /* item, badge interni, bottoni, barre      */
+  --radius:       5px;     /* card, pannelli, input                     */
+  --radius-lg:    8px;     /* modali, card grandi, riquadri di vista    */
+  --radius-pill:  999px;   /* chip, pill, contatori                     */
+  --radius-round: 50%;     /* pallini, swatch, bottoni tondi            */
+
+  /* Livelli (z-index). L'ordine relativo è quello storico: non
+     riordinare. 1-6 = strati interni al viewport/pannelli; 18-20 =
+     controlli e tooltip della mappa; 200+ = schermate sovrapposte. */
+  --z-below:     -1;    /* sfondo stellare                              */
+  --z-raised:     1;    /* sopra il fratello (holder sistema, etichette) */
+  --z-scene:      2;    /* holder pianeta, overlay della scena          */
+  --z-deck:       3;    /* plance sopra la scena, sticky head           */
+  --z-chrome:     4;    /* marcatori d'angolo, fascia d'aiuto           */
+  --z-bar:        5;    /* action bar, tab, barre fisse                 */
+  --z-bar-top:    6;    /* briciole del viewport, toggle plancia        */
+  --z-map-ctrl:  18;    /* zoom e livelli della mappa                   */
+  --z-tooltip:   20;    /* tooltip di mappa e sistema                   */
+  --z-menu:     200;    /* menu principale                              */
+  --z-hint:     220;    /* suggerimento di selezione flotta             */
+  --z-cinematic:240;    /* scena cinematica                             */
+  --z-event:    250;    /* overlay evento                               */
+  --z-modal:    300;    /* modale (salvataggi)                          */
+  --z-confirm:  320;    /* conferma / preferenze                        */
+  --z-modal-top:330;    /* modale sopra un modale (pin diario)          */
+  --z-overlay:  350;    /* overlay di scelta (spedizione)               */
+  --z-overlay-top:360;  /* overlay flotta, attacco                      */
+  --z-alert:    400;    /* battaglia, tutorial, toast                   */
+  --z-popup:   1200;    /* popup ancorato alla mappa (sopra tutto)      */
+
+  /* Ombre (solo profondità, nero: la Plancia non ha glow). */
+  --shadow-sm:    0 2px 12px rgb(0 0 0 / 0.35);   /* badge e marcatori sulla scena */
+  --shadow-panel: 0 6px 20px rgb(0 0 0 / 0.45);   /* pannelli, popup piccoli       */
+  --shadow-pop:   0 6px 24px rgb(0 0 0 / 0.55);   /* popup e hint ancorati         */
+  --shadow-modal: 0 24px 60px rgb(0 0 0 / 0.5);   /* riquadro di un modale         */
+
+  /* Scrim: velo dietro le schermate modali a tutto schermo. */
+  --scrim:      rgb(11 14 19 / 0.68);
+  --scrim-blur: blur(4px);
+
+  /* --- Geometria di layout (non scala) --- */
+  --gap:          var(--sp-6);
   --panel-left-w: 312px;
   --panel-right-w:400px;
   --hud-top-h:    64px;
@@ -85,7 +165,6 @@
      selettori che lo usano; il focus è un anello netto. */
   --glow-accent: 0 0 0 transparent;
   --glow-focus:  0 0 0 2px rgb(var(--c-accent-rgb) / 0.55);
-  --shadow-panel: 0 6px 20px rgba(0, 0, 0, 0.45);
   --transition: 180ms ease;
 }
 
@@ -115,7 +194,7 @@ button { font-family: inherit; }
 .starfield {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: var(--z-below);
   background:
     radial-gradient(ellipse at 20% 10%, rgb(var(--c-surface-rgb) / 0.35), transparent 55%),
     radial-gradient(ellipse at 85% 80%, rgb(var(--c-surface-rgb) / 0.2), transparent 55%),

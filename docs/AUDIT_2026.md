@@ -247,8 +247,19 @@ Fix Cantieri & Squadre (2026-12-15): tab Forze divisa in tre gruppi con intestaz
 Cantieri/Addestramenti dice già che sono liberi), *Costruisci nuova* / *Nuovo equipaggio* (sotto un divisore; selettore
 come campo tratteggiato senza chip caratteristiche, che restano nel menu; costo + bottone primario). Corretto anche un
 `title` senza virgoletta di chiusura che nascondeva il chip *Attracchi*. Screenshot `docs/fix-ui/hangar-*`.
-Arretrato Fase 3: UI_GUIDE §2 dà la scala tipografica in rem ma non esistono token `--fs-*` (né nella guida né in
-`css/`): le taglie sono scritte a mano in ogni regola; da tokenizzare.
+~~Arretrato Fase 3: UI_GUIDE §2 dà la scala tipografica in rem ma non esistono token `--fs-*`~~ → passo S1.
+
+Passo S1 — token di scala (2026-12-17, PR su `claude/s1-token-scala`): `--fs-*` (12 gradini, i 7 di UI_GUIDE §2 + 5 grandi),
+`--sp-*` (N × 2px), `--ls-*`, `--radius-*` (3/5/8/pill/tondo), `--z-*` (ordine storico invariato), `--shadow-*`, `--scrim`
+in `tokens-base.css`; tutti i `css/parts/*` convertiti (UI_GUIDE §12). Inventario prima → dopo, valori distinti (letterali):
+font-size 61 (61) → 26 (13: icone in em, `inherit`, `max()`, testo SVG) su 721 → 674 dichiarazioni, di cui `em` 145 → 17 (solo
+icone) · spaziature 34 (33) → 27 (11: `0`, `auto`, 3 offset di layout ≥ 50px, `clamp`) · raggi 27 (18) → 12 (1: `0`) ·
+z-index 20 (20) → 20 (0) · box-shadow 45 (7 neri a mano) → 43 (0 neri a mano; restano anelli di stato colorati) ·
+letter-spacing 15 (15) → 7 (1: `0`). Testi sotto 0.70rem nelle viste catturate: 7 classi (fino a 8,3 px: `name-tag`,
+`ds-unit`, `imp-pill`, `lp-crew-row__status`) → 0. Rimosse 116 regole morte (~530 righe: `fleet-wizard__*`,
+`lp-section__*`, `wear-bar__*`, `civ-occ*`, `chron-filter*`, …). Confronto pixel (`scripts/ui-shots.cjs` + `ui-diff.cjs`,
+seed fisso): 0,9–6,8% di pixel diversi a 1920×1080, 2,3–12,7% a 1024×768, quasi tutti spostamenti di 1-2 px del testo;
+immagini in `docs/fix-ui/s1-*`. Golden invariato.
 
 Colonna sonora (2026-12-17): lettore `js/music.js` (shuffle bag da seme in `localStorage['orion.music']`, dissolvenza
 incrociata Web Audio, avvio alla prima interazione, scarta brano + elenco copiabile, crediti in Preferenze) e catalogo

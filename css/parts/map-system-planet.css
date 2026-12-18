@@ -10,47 +10,47 @@
 /* Tooltip mappa galattica — hover su sistema */
 .gmap-tooltip {
   position: absolute;
-  z-index: 20;
+  z-index: var(--z-tooltip);
   pointer-events: none;
   max-width: 260px;
-  padding: 6px 10px;
+  padding: var(--sp-3) var(--sp-5);
   background: rgb(11 14 19 / 0.92);
   border: 1px solid rgb(var(--c-info-rgb) / 0.35);
-  border-radius: 6px;
-  font-size: 0.78rem;
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
   line-height: 1.4;
   color: color-mix(in srgb, var(--c-info) 70%, #fff);
   white-space: nowrap;
 }
 .gmap-tip__region { color: var(--c-info); }
-.gmap-tip__civs { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
-.gmap-tip__civ { display: flex; align-items: center; gap: 4px; }
+.gmap-tip__civs { margin-top: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); }
+.gmap-tip__civ { display: flex; align-items: center; gap: var(--sp-2); }
 .gmap-tip__sw {
   display: inline-block;
   width: 8px; height: 8px;
   background: var(--tc, #888);
   border: 1px solid rgba(0,0,0,0.4);
-  border-radius: 1px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
-.gmap-tip__coh { margin-top: 3px; color: var(--c-accent-warm); }
-.gmap-tip__pirate { margin-top: 3px; color: var(--c-bad); }
-.gmap-tip__fog { margin-top: 3px; color: var(--c-text-faint); font-style: italic; }
+.gmap-tip__coh { margin-top: var(--sp-2); color: var(--c-accent-warm); }
+.gmap-tip__pirate { margin-top: var(--sp-2); color: var(--c-bad); }
+.gmap-tip__fog { margin-top: var(--sp-2); color: var(--c-text-faint); font-style: italic; }
 
 .gmap-layer-toggle {
   position: absolute;
   top: 8px; right: 8px;
-  z-index: 18;
-  padding: 5px 12px;
-  font: 700 0.72rem/1.3 'Orbitron', 'JetBrains Mono', monospace;
+  z-index: var(--z-map-ctrl);
+  padding: var(--sp-2) var(--sp-6);
+  font: 700 var(--fs-xs)/1.3 'Orbitron', 'JetBrains Mono', monospace;
   color: var(--c-info);
   background: rgb(11 14 19 / 0.82);
   border: 1px solid rgb(var(--c-info-rgb) / 0.3);
-  border-radius: 5px;
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background 0.2s, color 0.2s, border-color 0.2s;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--ls-sm);
 }
 .gmap-layer-toggle:hover {
   background: rgb(var(--c-surface-rgb) / 0.92);
@@ -70,19 +70,19 @@
   position: absolute;
   right: 8px; top: 50%;
   transform: translateY(-50%);
-  z-index: 18;
+  z-index: var(--z-map-ctrl);
   display: none;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-4);
 }
 .gmap-zoom-btn {
   width: 44px; height: 44px;
   display: flex; align-items: center; justify-content: center;
-  font: 700 1.5rem/1 'Orbitron', 'JetBrains Mono', monospace;
+  font: 700 var(--fs-4xl)/1 'Orbitron', 'JetBrains Mono', monospace;
   color: var(--c-info);
   background: rgb(11 14 19 / 0.82);
   border: 1px solid rgb(var(--c-info-rgb) / 0.3);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.2s, color 0.2s, border-color 0.2s;
@@ -106,10 +106,10 @@
 
 .btn--mini {
   font-family: var(--font-data);
-  font-size: 0.70rem;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-sm);
   text-transform: none;
-  padding: 5px 9px;
+  padding: var(--sp-2) var(--sp-4);
 }
 
 /* Fascia d'aiuto: striscia propria in fondo alla mappa, gemella della
@@ -122,9 +122,9 @@
   left: 0; right: 0; bottom: 0;
   height: var(--map-hint-h);
   line-height: var(--map-hint-h);
-  padding: 0 12px;
-  z-index: 4;
-  font-size: 0.70rem;
+  padding: 0 var(--sp-6);
+  z-index: var(--z-chrome);
+  font-size: var(--fs-2xs);
   color: var(--c-text-faint);
   text-align: center;
   background: rgb(var(--c-surface-rgb) / 0.6);
@@ -136,51 +136,51 @@
 }
 .galaxy-hint kbd {
   display: inline-block;
-  padding: 0 5px;
-  margin: 0 1px;
+  padding: 0 var(--sp-2);
+  margin: 0 var(--sp-px);
   font-family: var(--font-data);
-  font-size: 0.70rem;
+  font-size: var(--fs-2xs);
   color: var(--c-text-soft);
   background: rgb(var(--c-info-rgb) / 0.18);
   border: 1px solid var(--c-border-soft);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 /* =====================================================================
    Pannello destro — dettagli sistema selezionato (M02)
    ===================================================================== */
 .sysinfo__home {
-  margin: 0 0 12px;
-  padding: 6px 10px;
+  margin: 0 0 var(--sp-6);
+  padding: var(--sp-3) var(--sp-5);
   font-family: var(--font-display);
-  font-size: 0.84rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--c-accent);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--ls-sm);
   background: rgb(var(--c-accent-rgb) / 0.08);
   border-left: 3px solid var(--c-accent);
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--sp-4);
   border-radius: var(--radius-sm);
   text-shadow: none;
 }
-.sysinfo__fog { font-size: 0.8rem; color: var(--c-text-faint); line-height: 1.6; }
+.sysinfo__fog { font-size: var(--fs-md); color: var(--c-text-faint); line-height: 1.6; }
 /* Coppie "etichetta — valore" come mini-card che fluiscono e vanno a capo,
    ciascuna larga appena quel che serve (niente più righe stese al 100%). */
 .sysinfo__list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--sp-3);
   margin: 0;
-  font-size: 0.78rem;
+  font-size: var(--fs-sm);
 }
 .sysinfo__list .kv {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--sp-2);
   max-width: 100%;
-  padding: 5px 9px;
+  padding: var(--sp-2) var(--sp-4);
   background: rgb(var(--c-surface-rgb) / 0.55);
   border: 1px solid var(--c-border-soft);
   border-radius: var(--radius-sm);
@@ -188,9 +188,9 @@
 .sysinfo__list dt {
   color: var(--c-text-soft);
   font-family: var(--font-display);
-  font-size: 0.70rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--ls-xl);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -199,72 +199,72 @@
   color: var(--c-text);
   font-family: var(--font-data);
   font-weight: 700;
-  font-size: 0.95rem;
-  letter-spacing: 0.02em;
+  font-size: var(--fs-lg);
+  letter-spacing: var(--ls-xs);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .sysinfo__list dd code {
   font-family: var(--font-data);
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
   color: var(--c-accent);
   background: rgb(var(--c-accent-rgb) / 0.08);
-  padding: 1px 6px;
-  border-radius: 3px;
+  padding: var(--sp-px) var(--sp-3);
+  border-radius: var(--radius-sm);
   border: 1px solid rgb(var(--c-accent-rgb) / 0.18);
 }
 /* Variante compatta delle mini-card etichetta/valore (richiesta utente:
    riquadri più piccoli, meno "scritte grandi", più colpo d'occhio sui
    numeri). Usata nella scheda Colonia (anagrafica, rifiuti, difesa). */
-.sysinfo__list--tight { gap: 4px; }
-.sysinfo__list--tight .kv { padding: 3px 8px; gap: 1px; }
-.sysinfo__list--tight dt { letter-spacing: 0.08em; }   /* resta 0.70rem (floor §2), meno sprawl */
-.sysinfo__list--tight dd { font-size: 0.82rem; }       /* da 0.95rem: meno "numeri giganti" */
+.sysinfo__list--tight { gap: var(--sp-2); }
+.sysinfo__list--tight .kv { padding: var(--sp-2) var(--sp-4); gap: var(--sp-px); }
+.sysinfo__list--tight dt { letter-spacing: var(--ls-lg); }   /* resta 0.70rem (floor §2), meno sprawl */
+.sysinfo__list--tight dd { font-size: var(--fs-md); }       /* da 0.95rem: meno "numeri giganti" */
 .sysinfo__tag {
-  font-size: 0.70rem;
+  font-size: var(--fs-2xs);
   color: var(--c-violet);
   border: 1px solid rgb(var(--c-violet-rgb) / 0.4);
-  border-radius: 3px;
-  padding: 0 4px;
-  margin-left: 4px;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--sp-2);
+  margin-left: var(--sp-2);
 }
 /* Decisione #26 — tag di appartenenza (sigla regione / sistema) accanto
    ai nomi propri dei corpi celesti. Visivamente discreto, font display per
    richiamare la sensazione "etichetta di catalogo astronomico". */
 .pop-limit {
-  font-size: 0.82em;
+  font-size: var(--fs-2xs);
   color: var(--c-text-soft, var(--c-info));
-  letter-spacing: 0.02em;
+  letter-spacing: var(--ls-xs);
 }
 .name-tag {
   display: inline-block;
   font-family: var(--font-display);
-  font-size: 0.68em;
-  letter-spacing: 0.06em;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-md);
   color: var(--c-amber);
   background: rgb(var(--c-warm-rgb) / 0.1);
   border: 1px solid rgb(var(--c-warm-rgb) / 0.28);
-  border-radius: 3px;
-  padding: 0 5px;
-  margin-left: 5px;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--sp-2);
+  margin-left: var(--sp-2);
   vertical-align: 2px;
   font-weight: 500;
   opacity: 0.92;
   white-space: nowrap;
 }
 .chronicle__entry .name-tag {
-  font-size: 0.78em;
+  font-size: var(--fs-2xs);
   vertical-align: 1px;
 }
 .region-chip .name-tag {
-  margin-left: 4px;
-  font-size: 0.62em;
+  margin-left: var(--sp-2);
+  font-size: var(--fs-2xs);
 }
 .danger-badge {
   display: inline-block;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 0.72rem;
+  padding: var(--sp-px) var(--sp-4);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
   font-family: var(--font-data);
 }
 .tier--sicuro     { background: rgb(var(--c-good-rgb) / 0.16); color: var(--c-good); }
@@ -274,29 +274,29 @@
 
 /* Sottotitolo di sezione nel pannello destro */
 .sysinfo__sub {
-  margin: 18px 0 10px;
+  margin: var(--sp-8) 0 var(--sp-5);
   font-family: var(--font-display);
-  font-size: 0.82rem;
+  font-size: var(--fs-md);
   font-weight: 700;
-  letter-spacing: 0.20em;
+  letter-spacing: var(--ls-2xl);
   text-transform: uppercase;
   color: var(--c-accent);
-  padding-bottom: 6px;
+  padding-bottom: var(--sp-3);
   border-bottom: 1.5px solid var(--c-border);
   text-shadow: none;
 }
 
 /* Elenco regioni (livello Galassia) */
-.region-list { display: flex; flex-direction: column; gap: 6px; }
+.region-list { display: flex; flex-direction: column; gap: var(--sp-3); }
 .region-chip {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px 8px 12px;
+  gap: var(--sp-5);
+  padding: var(--sp-4) var(--sp-5) var(--sp-4) var(--sp-6);
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 0.80rem;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-md);
+  letter-spacing: var(--ls-sm);
   text-align: left;
   color: var(--c-text);
   background: rgb(var(--c-surface-rgb) / 0.55);
@@ -316,11 +316,11 @@
   margin-left: auto;
   font-family: var(--font-data);
   font-weight: 700;
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--c-text-soft);
   background: rgba(255, 255, 255, 0.06);
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: var(--sp-1) var(--sp-4);
+  border-radius: var(--radius-pill);
   font-variant-numeric: tabular-nums;
 }
 
@@ -328,15 +328,15 @@
 .sys-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--sp-2);
 }
 .sys-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
   font-family: var(--font-data);
-  font-size: 0.84rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   text-align: left;
   color: var(--c-text);
@@ -350,93 +350,70 @@
 .sys-chip.is-sel { border-color: var(--c-accent-warm); color: #fff; }
 .sys-chip.is-fog { color: var(--c-text-faint); font-style: italic; }
 .sys-chip__dot {
-  width: 8px; height: 8px; border-radius: 50%;
+  width: 8px; height: 8px; border-radius: var(--radius-round);
   background: var(--sc, #fff);
   box-shadow: 0 0 5px var(--sc, #fff);
   flex: 0 0 auto;
 }
 
 /* Breadcrumb di navigazione sulla mappa */
-.galaxy-breadcrumb {
-  position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 14px;
-  background: rgb(var(--c-surface-rgb) / 0.78);
-  border: 1px solid var(--c-border-soft);
-  border-radius: 999px;
-  backdrop-filter: blur(5px);
-  z-index: 4;             /* sopra Plancia di Colonia (z=3) */
-  max-width: calc(100% - 28px);
-  flex-wrap: nowrap;
-  white-space: nowrap;
-}
-.galaxy-breadcrumb .breadcrumb__type,
-.galaxy-breadcrumb .crumb,
-.galaxy-breadcrumb .crumb-chip {
-  white-space: nowrap;
-}
 /* M07.2 (decisione #44): wrapper presente solo a livello pianeta —
    raggruppa i crumb sinistri per separarli visivamente dal blocco info dx. */
 .breadcrumb__crumbs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-3);
   min-width: 0;
 }
 .crumb {
   font-family: var(--font-data);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--c-text-soft);
   background: transparent;
   border: none;
-  padding: 1px 4px;
+  padding: var(--sp-px) var(--sp-2);
   cursor: pointer;
   white-space: nowrap;
   transition: var(--transition);
 }
 .crumb:hover { color: var(--c-accent); }
 .crumb.is-current { color: var(--c-text); font-weight: 600; cursor: default; }
-.crumb__sep { color: var(--c-text-faint); font-size: 0.74rem; }
+.crumb__sep { color: var(--c-text-faint); font-size: var(--fs-xs); }
 
 /* M07.2 polish (decisione #44): nome pianeta come crumb "hero" con font
    display grande, e blocco info ausiliare a destra (tipo + chip fase).
    Sostituisce la vecchia top-bar del deck e l'_infoBadge del canvas. */
 .crumb--body {
   font-family: var(--font-display);
-  font-size: 1.0rem;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-xl);
+  letter-spacing: var(--ls-sm);
   font-weight: 600 !important;
-  padding-left: 6px;
+  padding-left: var(--sp-3);
 }
 .breadcrumb__info {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-left: 8px;
+  gap: var(--sp-4);
+  padding-left: var(--sp-4);
   border-left: 1px solid var(--c-border-soft);
 }
 .breadcrumb__type {
   font-family: var(--font-data);
-  font-size: 0.70rem;
-  letter-spacing: 0.1em;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-xl);
   text-transform: uppercase;
   color: var(--c-text-soft);
 }
 .crumb-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 999px;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-4);
+  border-radius: var(--radius-pill);
   background: rgb(var(--c-info-rgb) / 0.12);
   border: 1px solid var(--c-border-soft);
   font-family: var(--font-data, inherit);
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   color: var(--c-text-soft);
   white-space: nowrap;
 }
@@ -451,58 +428,57 @@
   color: var(--c-violet);
 }
 @media (max-width: 900px) {
-  .crumb--body { font-size: 0.88rem; }
+  .crumb--body { font-size: var(--fs-base); }
   .breadcrumb__type { display: none; }
-  .galaxy-breadcrumb { gap: 8px; padding: 4px 10px; }
 }
 
 /* =====================================================================
    M03 — Vista interna del sistema stellare
    ===================================================================== */
-.system-holder { position: absolute; inset: 0 0 var(--map-hint-h) 0; z-index: 1; }
+.system-holder { position: absolute; inset: 0 0 var(--map-hint-h) 0; z-index: var(--z-raised); }
 .system-holder[hidden] { display: none; }
 .system-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .system-canvas:active { cursor: grabbing; }
 
 .sysview-tooltip {
   position: absolute;
-  z-index: 20;
+  z-index: var(--z-tooltip);
   pointer-events: none;
-  padding: 5px 10px;
+  padding: var(--sp-2) var(--sp-5);
   background: rgb(11 14 19 / 0.92);
   border: 1px solid rgb(var(--c-info-rgb) / 0.35);
-  border-radius: 5px;
-  font-size: 0.78rem;
+  border-radius: var(--radius);
+  font-size: var(--fs-sm);
   line-height: 1.4;
   color: color-mix(in srgb, var(--c-info) 70%, #fff);
   white-space: nowrap;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-3);
 }
 /* Scheda dell'anomalia selezionata nella vista sistema (fix UI 2026-12):
    stessa resa del tooltip, testo a capo. */
 .sysview-tooltip--card {
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--sp-1);
   max-width: 260px;
   white-space: normal;
 }
 .sysview-tooltip__desc { color: var(--c-text-soft); }
-.sysview-tooltip__hint { color: var(--c-text-soft); font-size: 0.74rem; }
+.sysview-tooltip__hint { color: var(--c-text-soft); font-size: var(--fs-xs); }
 .svtip__sw {
   display: inline-block;
   width: 9px; height: 9px;
   background: var(--tc, #888);
   border: 1px solid rgba(0,0,0,0.4);
-  border-radius: 1px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
 
 /* Pulsante "Apri sistema" nel pannello destro */
 .btn--enter {
-  margin-top: 12px;
+  margin-top: var(--sp-6);
   width: 100%;
   justify-content: center;
 }
@@ -516,23 +492,23 @@
 }
 .body-chip__moons {
   margin-left: auto;
-  padding-left: 6px;
-  font-size: 0.80rem;
+  padding-left: var(--sp-3);
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--c-text-soft);
   flex: 0 0 auto;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--ls-xs);
 }
 
 /* Stato colonia sui chip dei corpi celesti */
 .body-chip__badge {
-  margin-left: 6px;
-  padding: 2px 8px;
+  margin-left: var(--sp-3);
+  padding: var(--sp-1) var(--sp-4);
   font-family: var(--font-display);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  border-radius: 999px;
+  letter-spacing: var(--ls-lg);
+  border-radius: var(--radius-pill);
   border: 1px solid currentColor;
   flex: 0 0 auto;
 }
@@ -548,7 +524,7 @@
   color: var(--c-text-faint);
   border-color: var(--c-border-soft);
   background: transparent;
-  padding: 1px 5px;
+  padding: var(--sp-px) var(--sp-2);
 }
 .sys-chip.is-home {
   background: rgb(var(--c-accent-rgb) / 0.06);
@@ -566,11 +542,11 @@
 }
 
 /* Elenco anomalie del sistema (§6.1) */
-.anomaly-list { display: flex; flex-direction: column; gap: 4px; }
+.anomaly-list { display: flex; flex-direction: column; gap: var(--sp-2); }
 .anomaly-item {
-  padding: 5px 9px;
+  padding: var(--sp-2) var(--sp-4);
   font-family: var(--font-data);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--c-text-soft);
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--c-border-soft);
@@ -584,7 +560,7 @@
 /* =====================================================================
    M04 — Vista Pianeta (layer Canvas + scheda tabella)
    ===================================================================== */
-.planet-holder { position: absolute; inset: 0 0 var(--map-hint-h) 0; z-index: 2; }
+.planet-holder { position: absolute; inset: 0 0 var(--map-hint-h) 0; z-index: var(--z-scene); }
 .planet-holder[hidden] { display: none; }
 .planet-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .planet-canvas:active { cursor: grabbing; }
@@ -595,24 +571,24 @@
 
 /* --- Scheda pianeta (pannello destro) --- */
 .planet-head {
-  margin: 0 0 8px;
+  margin: 0 0 var(--sp-4);
 }
 .planet-head__type {
   margin: 0;
   font-family: var(--font-data);
-  font-size: 0.78rem;
+  font-size: var(--fs-sm);
   color: var(--c-text-soft);
 }
 .planet-tabs {
   display: flex;
   flex-wrap: nowrap;
-  gap: 5px;
-  margin-bottom: 12px;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-6);
   border-bottom: 2px solid var(--c-border);
-  padding: 6px 0 8px;
+  padding: var(--sp-3) 0 var(--sp-4);
   position: sticky;
   top: 0;
-  z-index: 5;
+  z-index: var(--z-bar);
   background: var(--c-bg, rgb(var(--c-surface-rgb) / 0.92));
   backdrop-filter: blur(6px);
 }
@@ -622,13 +598,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--sp-3);
   font-family: var(--font-display);
-  font-size: 0.82rem;
+  font-size: var(--fs-md);
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--ls-md);
   text-transform: uppercase;
-  padding: 8px 10px;
+  padding: var(--sp-4) var(--sp-5);
   color: var(--c-text);
   background: rgb(var(--c-surface-rgb) / 0.55);
   border: 1.5px solid var(--c-border-soft);
@@ -646,7 +622,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.1rem;
+  font-size: var(--fs-xl);
   line-height: 1;
 }
 .planet-tab__icon--amber  { color: var(--c-accent-warm); }
@@ -656,7 +632,6 @@
 .planet-tab__icon--red    { color: var(--c-bad); }
 .planet-tab__icon--violet { color: var(--c-violet); }
 .planet-tab__icon--green  { color: var(--c-good); }
-.planet-tab__label { white-space: nowrap; }
 .planet-tab:hover:not(:disabled) {
   color: #fff;
   border-color: var(--c-accent);
@@ -681,7 +656,7 @@
   position: absolute;
   top: 4px; right: 4px;
   width: 8px; height: 8px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--c-warn);
   box-shadow: none;
   animation: tab-alert-pulse 1.6s ease-in-out infinite;
@@ -712,16 +687,16 @@
 .pot-list, .class-list, .adv-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin-bottom: 8px;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
 }
 .pot-item, .class-item, .adv-item {
   display: grid;
   grid-template-columns: 5.4em 1fr 2.4em;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-3);
   font-family: var(--font-data);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--c-text-soft);
 }
 .pot-item__label, .class-item__label, .adv-item__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -730,7 +705,7 @@
   height: 9px;
   background: rgb(var(--c-info-rgb) / 0.14);
   border: 1px solid var(--c-border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 /* Tacche ogni 25% — riferimento visivo sulla barra (decisione UI v2) */
@@ -746,7 +721,7 @@
 }
 .pot-item__fill, .class-item__fill, .adv-item__fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   transition: width 200ms ease;
 }
 .pot--met   { background: linear-gradient(90deg, #6a7894, var(--c-text)); }
@@ -787,7 +762,7 @@
   align-items: center;
   justify-content: center;
   width: 1.3em;
-  font-size: 0.95rem;
+  font-size: var(--fs-lg);
   color: var(--c-violet);
   text-align: center;
 }
@@ -795,10 +770,10 @@
 .bodyinfo__chip-k .ui-icon { font-size: 0.9em; vertical-align: -0.1em; }
 .adv-item__fill { background: linear-gradient(90deg, var(--c-violet), var(--c-violet)); }
 .advanced-hint {
-  margin: 4px 0 8px;
-  padding: 8px 10px;
+  margin: var(--sp-2) 0 var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
   font-family: var(--font-data);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--c-text-soft);
   background: rgb(var(--c-violet-rgb) / 0.1);
   border: 1px dashed rgb(var(--c-violet-rgb) / 0.4);
@@ -813,53 +788,53 @@
 }
 .rate--pos { color: var(--c-good); }
 .rate--neg { color: var(--c-bad); }
-.rate-aux  { color: var(--c-text-faint); font-size: 0.72rem; }
+.rate-aux  { color: var(--c-text-faint); font-size: var(--fs-xs); }
 
 /* Strutture */
 .planet-slots {
-  margin: 0 0 10px;
+  margin: 0 0 var(--sp-5);
   font-family: var(--font-data);
-  font-size: 0.8rem;
+  font-size: var(--fs-md);
   color: var(--c-text-soft);
 }
 .planet-slots strong { color: var(--c-text); }
-.planet-slots__queue { color: var(--c-accent-warm); font-size: 0.74rem; margin-left: 6px; }
+.planet-slots__queue { color: var(--c-accent-warm); font-size: var(--fs-xs); margin-left: var(--sp-3); }
 
 .struct-cat {
-  margin: 4px 0;
-  padding: 4px 0;
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) 0;
   border-top: 1px solid var(--c-border-soft);
 }
 .struct-cat > summary {
   cursor: pointer;
   font-family: var(--font-display);
-  font-size: 0.70rem;
-  letter-spacing: 0.12em;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-xl);
   text-transform: uppercase;
   color: var(--c-text-soft);
-  padding: 2px 0;
+  padding: var(--sp-1) 0;
   list-style: none;
 }
 .struct-cat > summary::-webkit-details-marker { display: none; }
 .struct-cat[open] > summary { color: var(--c-text); }
 .struct-cat__count {
   display: inline-block;
-  margin-left: 6px;
-  padding: 0 6px;
+  margin-left: var(--sp-3);
+  padding: 0 var(--sp-3);
   font-family: var(--font-data);
-  font-size: 0.70rem;
+  font-size: var(--fs-2xs);
   letter-spacing: 0;
   color: var(--c-text-faint);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--c-border-soft);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 .struct-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 4px 0 6px;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 var(--sp-3);
 }
 .struct-item {
   display: grid;
@@ -867,21 +842,21 @@
   grid-auto-columns: auto;
   grid-auto-flow: column;
   align-items: center;
-  gap: 3px;
-  padding: 6px 8px;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--c-border-soft);
   border-radius: var(--radius-sm);
   font-family: var(--font-data);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--c-text);
 }
 /* Lascia un po' di respiro fra blocco-testo e cluster bottoni a destra. */
-.struct-item__main + * { margin-left: 4px; }
+.struct-item__main + * { margin-left: var(--sp-2); }
 .struct-item__glyph {
   text-align: center;
   color: var(--c-accent);
-  font-size: 0.95rem;
+  font-size: var(--fs-lg);
 }
 .struct-item__main { min-width: 0; }
 .struct-item__name {
@@ -890,9 +865,9 @@
   white-space: nowrap;
 }
 .struct-item__lvl {
-  font-size: 0.70rem;
+  font-size: var(--fs-2xs);
   color: var(--c-accent-warm);
-  margin-left: 4px;
+  margin-left: var(--sp-2);
 }
 /* Badge livello — gradiente da pallido a oro col progresso lvl/maxLevel.
    Sostituisce il vecchio "×N" testuale: dà a colpo d'occhio quanto è
@@ -901,13 +876,13 @@
 .struct-item__lvl-badge {
   display: inline-block;
   font-family: var(--font-display);
-  font-size: 0.70rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 1px 7px;
-  border-radius: 999px;
+  letter-spacing: var(--ls-sm);
+  padding: var(--sp-px) var(--sp-4);
+  border-radius: var(--radius-pill);
   border: 1px solid currentColor;
-  margin-right: 6px;
+  margin-right: var(--sp-3);
   vertical-align: 1px;
   line-height: 1.25;
 }
@@ -933,36 +908,32 @@
   box-shadow: none;
 }
 .struct-item__cat {
-  font-size: 0.70rem;
+  font-size: var(--fs-2xs);
   color: var(--c-text-faint);
-  margin-left: 4px;
+  margin-left: var(--sp-2);
 }
 .struct-item__cost {
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--c-text-soft);
   font-family: var(--font-data);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-top: 2px;
+  margin-top: var(--sp-1);
 }
 .struct-item__cost-label {
   color: var(--c-accent-warm);
   font-weight: 600;
-  margin-right: 4px;
+  margin-right: var(--sp-2);
 }
 .struct-item__cost-item {
   display: inline-block;
-  margin-right: 6px;
+  margin-right: var(--sp-3);
   white-space: nowrap;
 }
-.struct-item__cost-time {
-  color: var(--c-text-faint);
-  margin-left: 2px;
-}
 .btn--icon {
-  padding: 2px 8px;
-  font-size: 1.25rem;
+  padding: var(--sp-1) var(--sp-4);
+  font-size: var(--fs-2xl);
   line-height: 1;
   font-weight: 800;
   min-width: 30px;
@@ -977,8 +948,8 @@
   background: color-mix(in srgb, var(--c-accent-warm) 22%, transparent);
 }
 .struct-item .btn--mini.btn--icon {
-  padding: 0 5px;
-  font-size: 1.4rem;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-3xl);
   min-width: 22px;
   border-color: transparent;
   background: transparent;
@@ -988,9 +959,9 @@
   background: color-mix(in srgb, var(--c-accent-warm) 18%, transparent);
 }
 .struct-item__locked--icon {
-  font-size: 1.4rem;
+  font-size: var(--fs-3xl);
   font-weight: 800;
-  padding: 0 5px;
+  padding: 0 var(--sp-2);
   color: color-mix(in srgb, var(--c-accent-warm) 45%, var(--c-text-faint));
 }
 .struct-item__cost--max {
@@ -998,8 +969,8 @@
   font-style: italic;
 }
 .struct-item__delta {
-  margin-left: 6px;
-  padding-left: 8px;
+  margin-left: var(--sp-3);
+  padding-left: var(--sp-4);
   border-left: 1px solid var(--c-border-soft);
 }
 .struct-item__d--pos { color: var(--c-good); font-weight: 600; }
@@ -1015,28 +986,28 @@
 .struct-item.is-locked { opacity: 0.55; }
 .struct-item__locked {
   color: var(--c-text-faint);
-  font-size: 0.95rem;
-  padding: 0 6px;
+  font-size: var(--fs-lg);
+  padding: 0 var(--sp-3);
 }
 .struct-item__locked.is-busy {
   color: var(--c-amber);
   border: 1px solid color-mix(in srgb, var(--c-amber) 45%, transparent);
-  border-radius: 999px;
-  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  padding: var(--sp-1) var(--sp-5);
   font-family: var(--font-data);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-sm);
+  letter-spacing: var(--ls-sm);
   white-space: nowrap;
 }
 .struct-item__locked.is-building {
   color: var(--c-accent);
   border: 1px solid color-mix(in srgb, var(--c-accent) 55%, transparent);
   background: color-mix(in srgb, var(--c-accent) 12%, transparent);
-  border-radius: 999px;
-  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  padding: var(--sp-1) var(--sp-5);
   font-family: var(--font-data);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-sm);
+  letter-spacing: var(--ls-sm);
   white-space: nowrap;
 }
 .struct-item.is-building {
@@ -1048,11 +1019,11 @@
   color: var(--c-bad);
   border: 1px solid color-mix(in srgb, var(--c-bad) 55%, transparent);
   background: color-mix(in srgb, var(--c-bad) 10%, transparent);
-  border-radius: 999px;
-  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  padding: var(--sp-1) var(--sp-5);
   font-family: var(--font-data);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-sm);
+  letter-spacing: var(--ls-sm);
   white-space: nowrap;
 }
 .struct-item.is-queue.is-demolish {
@@ -1062,9 +1033,9 @@
   background: var(--c-bad);
 }
 .struct-item .btn--mini.struct-item__demolish {
-  padding: 0 4px;
+  padding: 0 var(--sp-2);
   font-family: var(--font-data);
-  font-size: 1.05rem;
+  font-size: var(--fs-xl);
   text-transform: none;
   letter-spacing: 0;
   color: var(--c-bad);
@@ -1081,17 +1052,17 @@
 }
 .struct-item__cancel {
   grid-column: 3 / -1;
-  padding: 2px 8px;
+  padding: var(--sp-1) var(--sp-4);
   font-family: var(--font-data);
-  font-size: 0.85rem;
+  font-size: var(--fs-base);
   text-transform: none;
   letter-spacing: 0;
   color: var(--c-bad);
 }
 .struct-item .btn--mini {
-  padding: 4px 10px;
-  font-size: 0.70rem;
-  letter-spacing: 0.06em;
+  padding: var(--sp-2) var(--sp-5);
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-md);
 }
 /* M06.7 + PR-I: bottone info ⓘ della scheda strutture — ora SVG icon
    coerente con UI_GUIDE §3 e con il bottone tutorial in HUD. Niente
@@ -1107,7 +1078,7 @@
   border: none !important;
   background: transparent;
   color: var(--c-violet);
-  font-size: 0.95rem;
+  font-size: var(--fs-lg);
   line-height: 1;
   opacity: 0.9;
 }
