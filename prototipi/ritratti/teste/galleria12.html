@@ -9,5 +9,5 @@ if (modo === 'teste') { for (const s of ['m', 'f']) for (const v of ['F', 'Q']) 
     if (s === 'm' && (i === 3 || i === 6)) st.push({ rows: B.barbe[kv + ':' + (i === 3 ? 'piena' : 'pizzetto')], pal: t_strato(hc) });
     st.push({ rows: B.capelli[kv + ':' + hs[i - 1]], pal: hs[i - 1] === 'rasati' ? t_strato(t_hexOf(T_MIX(T_HEX(hc), T_HEX(sk), .45))) : t_strato(hc) });
     g.append(testa(B.teste[kv], { pelle: sk, iride: T_IRIDE[i % 6], fem: s === 'f', capelli: hc }, st)); } }
-else for (let i = 0; i < +(q.get('n') || 24); i++) g.append(ritratto((q.get('s') || 'g') + i).canvas);
+else for (let i = 0; i < +(q.get('n') || 24); i++) g.append(ritratto((q.get('s') || 'g') + i, { vista: q.get('v') || undefined }).canvas);
 </script></body></html>

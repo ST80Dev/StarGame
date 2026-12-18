@@ -20,12 +20,14 @@ const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // ---------- teste (unità = pixel; y verso il basso; z verso chi guarda) ----------
-const EYE = { x: 5.5, y: .2, z: 10.4, r: 3.0 };
+// occhi e bocca per testa: distanza, altezza, grandezza, inclinazione del taglio; altezza della bocca
+const eyeOf = P => { const r = P.eyeR ?? 3; return { x: P.eyeX ?? 5.5, y: P.eyeY ?? .2, z: 10.4 - (r - 3) * .6, r, tilt: P.tilt ?? .03 }; };
 const HEAD_DEF = { cheekY: 3.6, cheekS: 1, hump: 0, lipW: 1, age: 0 };
 function headSDF(P) {
   P = Object.assign({}, HEAD_DEF, P);
+  const EYE = eyeOf(P), mY = P.mouthY || 0;
   return function (p) {
-    const ax = Math.abs(p[0]), q = [ax, p[1], p[2]];
+    const ax = Math.abs(p[0]), q = [ax, p[1], p[2]], pm = [p[0], p[1] - mY, p[2]], qm = [ax, p[1] - mY, p[2]];
     let d = ell(p, [0, -5.5, -1], [P.skW, 14.6, 15.6]);                       // cranio
     d = smin(d, ell(p, [0, 4.5, 2.6], [P.faceW, 12.4, 11.3]), 6);               // massa del viso
     d = smin(d, ell(q, [P.jawX, 12.6, .5], [P.jawR, 6.0, 7.6]), 9);              // mandibola
@@ -38,19 +40,19 @@ function headSDF(P) {
     d = smin(d, sph(p, [0, P.noseY, 17.8 + P.noseZ], P.tipR), 1.3);
     if (P.hump) d = smin(d, sph(p, [0, 3.2, 15.6 + P.noseZ * .6], 1.5 + .25 * P.hump), 1.2);     // gobba del naso            // punta
     d = smin(d, sph(q, [2.4, P.noseY + .9, 14.6 + P.noseZ * .5], 1.75), 1.3);    // ali del naso
-    d = smin(d, ell(p, [0, 12.2, 12.4], [4.4 * P.lipW, 1.35 + P.lipU, 2.2]), 1.5);     // labbro sup.
-    d = smin(d, ell(p, [0, 14.3, 11.6], [3.9 * P.lipW, 1.45 + P.lipL, 2.3]), 1.5);     // labbro inf.
-    d = smax(d, -cap(q, [0, 13.2, 14.5], [4.5, 13, 11.3], .36), .55);            // rima della bocca
+    d = smin(d, ell(pm, [0, 12.2, 12.4], [4.4 * P.lipW, 1.35 + P.lipU, 2.2]), 1.5);     // labbro sup.
+    d = smin(d, ell(pm, [0, 14.3, 11.6], [3.9 * P.lipW, 1.45 + P.lipL, 2.3]), 1.5);     // labbro inf.
+    d = smax(d, -cap(qm, [0, 13.2, 14.5], [4.5, 13, 11.3], .36), .55);            // rima della bocca
     d = smin(d, ell(q, [P.earX, 2.6, -1.4], [2.1, 4.5, 3.1]), 1.2);            // orecchie
     d = smin(d, cap(p, [0, 16, -2.2], [0, 34, -3.2], P.neck), 2.6);              // collo
     const ec = [EYE.x, EYE.y, EYE.z];
-    const lidU = smax(sph(q, ec, EYE.r + .35), (p[1] - ec[1]) - (P.lidU + .1 * (ax - ec[0])), .45);
+    const lidU = smax(sph(q, ec, EYE.r + .35), (p[1] - ec[1]) - (P.lidU + EYE.tilt * (ax - ec[0])), .45);
     const lidL = smax(sph(q, ec, EYE.r + .2), -((p[1] - ec[1]) - P.lidL), .45);
     return smin(d, Math.min(lidU, lidL), .35);
   };
 }
-const eyeSDF = p => sph([Math.abs(p[0]), p[1], p[2]], [EYE.x, EYE.y, EYE.z], EYE.r);
-const lipSDF = p => Math.min(ell(p, [0, 12.2, 12.4], [4.6, 1.8, 2.5]), ell(p, [0, 14.3, 11.6], [4.1, 2, 2.6]));
+const eyeSDFof = P => { const E = eyeOf(P); return p => sph([Math.abs(p[0]), p[1], p[2]], [E.x, E.y, E.z], E.r); };
+const lipSDF = (p, mY = 0) => { p = [p[0], p[1] - mY, p[2]]; return Math.min(ell(p, [0, 12.2, 12.4], [4.6, 1.8, 2.5]), ell(p, [0, 14.3, 11.6], [4.1, 2, 2.6])); };
 
 const UOMO = { fem: 0, skW: 14.4, faceW: 12.2, jawX: 5.2, jawR: 6.2, chinY: 17.4, chinR: 4.6, brow: 2.0, noseY: 8.6, noseZ: 0, noseW: 1.65, tipR: 2.2,
   lipU: 0, lipL: 0, earX: 14, neck: 7.4, lidU: -1.65, lidL: 1.5 };
@@ -60,17 +62,17 @@ const m = o => Object.assign({}, UOMO, o), f = o => Object.assign({}, DONNA, o);
 // 6 teste maschili e 6 femminili: forme del viso, nasi, labbra, età
 const TESTE = {
   m1: m({}),                                                                                                   // equilibrato
-  m2: m({ faceW: 11.6, jawX: 4.8, jawR: 5.6, chinY: 18.4, chinR: 4.4, noseY: 9.2, noseZ: .6, tipR: 2.0, cheekY: 3.2, lidU: -1.5 }), // lungo e magro
-  m3: m({ skW: 15, faceW: 12.9, jawX: 6, jawR: 6.8, chinY: 17.2, chinR: 5, noseW: 1.9, tipR: 2.6, neck: 8.4, brow: 2.4, lipU: .15, lipL: .2, earX: 14.5 }), // largo
-  m4: m({ age: 1, noseY: 9, tipR: 2.4, lidU: -1.35, lipU: -.15, lipL: -.1, cheekY: 4.2 }),                      // anziano
-  m5: m({ faceW: 12.4, jawX: 4.8, chinY: 16.9, chinR: 4.4, noseZ: -.5, tipR: 2.0, noseW: 1.5, brow: 1.7, lipL: .25, lidU: -1.8 }), // giovane
-  m6: m({ hump: 1, noseZ: .8, noseY: 9.0, cheekS: 1.2, cheekY: 3, faceW: 11.9, lidU: -1.4, brow: 2.3 }),        // naso aquilino, zigomi alti
+  m2: m({ lipW: .9, browTh: .8, browArch: .3, eyeX: 5.3, eyeY: -.3, eyeR: 2.9, tilt: .06, mouthY: .8, faceW: 11.6, jawX: 4.8, jawR: 5.6, chinY: 18.4, chinR: 4.4, noseY: 9.2, noseZ: .6, tipR: 2.0, cheekY: 3.2, lidU: -1.5 }), // lungo e magro
+  m3: m({ lipW: 1.12, browTh: 1.25, browArch: .1, eyeX: 6.1, eyeR: 2.7, lidU: -1.4, mouthY: -.2, skW: 15, faceW: 12.9, jawX: 6, jawR: 6.8, chinY: 17.2, chinR: 5, noseW: 1.9, tipR: 2.6, neck: 8.4, brow: 2.4, lipU: .15, lipL: .2, earX: 14.5 }), // largo
+  m4: m({ browTilt: .3, lipW: .95, eyeX: 5.6, eyeR: 2.9, tilt: .16, age: 1, noseY: 9, tipR: 2.4, lidU: -1.35, lipU: -.15, lipL: -.1, cheekY: 4.2 }),                      // anziano
+  m5: m({ browArch: 1.6, lipW: .95, eyeX: 5.4, eyeY: .5, eyeR: 3.25, mouthY: -.3, faceW: 12.4, jawX: 4.8, chinY: 16.9, chinR: 4.4, noseZ: -.5, tipR: 2.0, noseW: 1.5, brow: 1.7, lipL: .25, lidU: -1.8 }), // giovane
+  m6: m({ browTilt: -.5, browTh: 1.1, lipW: .88, eyeX: 5.0, eyeR: 2.9, tilt: -.07, hump: 1, noseZ: .8, noseY: 9.0, cheekS: 1.2, cheekY: 3, faceW: 11.9, lidU: -1.4, brow: 2.3 }),        // naso aquilino, zigomi alti
   f1: f({}),                                                                                                   // equilibrata
-  f2: f({ jawX: 3.8, jawR: 5, chinR: 3.5, chinY: 16.6, cheekY: 3.0, cheekS: 1.15, faceW: 11.6 }),                // viso a cuore
-  f3: f({ faceW: 12, jawX: 4.6, chinY: 16, chinR: 4.2, noseZ: -1, tipR: 1.8, lipU: .4, lipL: .6 }),             // tonda
-  f4: f({ age: 1, lipU: .1, lipL: .3, lidU: -1.6, cheekY: 4, noseY: 8.6 }),                                     // matura
-  f5: f({ chinY: 17.4, faceW: 11.1, noseY: 8.8, noseZ: -.2, tipR: 2.0, cheekY: 3.4 }),                          // lunga
-  f6: f({ jawX: 4.9, jawR: 5.8, brow: 1.9, lipU: .45, lipL: .65, noseW: 1.45, faceW: 11.7 }),                   // decisa
+  f2: f({ browArch: 1.5, lipW: .9, eyeX: 5.7, eyeR: 3.15, tilt: -.06, jawX: 3.8, jawR: 5, chinR: 3.5, chinY: 16.6, cheekY: 3.0, cheekS: 1.15, faceW: 11.6 }),                // viso a cuore
+  f3: f({ lipW: 1.08, eyeX: 5.9, eyeY: .5, eyeR: 3.1, mouthY: -.4, faceW: 12, jawX: 4.6, chinY: 16, chinR: 4.2, noseZ: -1, tipR: 1.8, lipU: .4, lipL: .6 }),             // tonda
+  f4: f({ browTh: .8, browTilt: .2, tilt: .13, age: 1, lipU: .1, lipL: .3, lidU: -1.6, cheekY: 4, noseY: 8.6 }),                                     // matura
+  f5: f({ lipW: .92, browArch: .7, eyeX: 5.3, eyeY: -.4, mouthY: .9, tilt: 0, chinY: 17.4, faceW: 11.1, noseY: 8.8, noseZ: -.2, tipR: 2.0, cheekY: 3.4 }),                          // lunga
+  f6: f({ browTilt: -.45, browTh: 1.15, lipW: 1.1, eyeR: 2.85, lidU: -1.7, tilt: -.1, jawX: 4.9, jawR: 5.8, brow: 1.9, lipU: .45, lipL: .65, noseW: 1.45, faceW: 11.7 }),                   // decisa
 };
 
 // ---------- capelli ----------
@@ -80,8 +82,8 @@ const HAIR = {
     sdf: p => {
       const ax = Math.abs(p[0]);
       let d = ell(p, [0, -6.3, -1.2], [P.skW + 1.4, 15.1, 16.5]);
-      d = smin(d, ell(p, [-1.5, -15.2, 3], [10.5, 4.2, 10]), 4);
-      const front = -8.8 - .04 * ax * ax + (p[0] > 2 ? .5 : 0);
+      d = smin(d, ell(p, [-1.5, -15.6, 2], [10.5, 4.2, 10]), 4);
+      const front = -10.6 - .045 * ax * ax + (p[0] > 2 ? .4 : 0);
       const zf = sstep(-1, 7, p[2]);
       const side = lerp(7.5, front, zf) + (ax > 10.5 && p[2] > -2 && p[2] < 4.5 ? 4.8 : 0);
       return smax(d, (p[1] - side) * .8, 1.1);
@@ -111,7 +113,7 @@ const HAIR = {
   rasati: (P) => ({
     sdf: p => { const ax = Math.abs(p[0]);
       const d = ell(p, [0, -5.9, -1.1], [P.skW + .55, 14.9, 15.9]);
-      const front = -9.4 - .04 * ax * ax, side = lerp(8, front, sstep(-1, 7, p[2])) + (ax > 10.5 && p[2] > -2 && p[2] < 4 ? 3 : 0);
+      const front = -10.8 - .045 * ax * ax, side = lerp(8, front, sstep(-1, 7, p[2])) + (ax > 10.5 && p[2] > -2 && p[2] < 4 ? 3 : 0);
       return smax(d, (p[1] - side) * .8, .8); },
     tex: p => .05 * Math.sin(p[0] * 3.1 + p[1] * 2.7) + .04 * Math.sin(p[2] * 2.9 - p[1] * 1.7),
   }),
@@ -119,7 +121,7 @@ const HAIR = {
   ricci: (P) => ({
     sdf: p => { const ax = Math.abs(p[0]);
       let d = ell(p, [0, -7, -1.4], [P.skW + 3.2, 16.4, 17.8]) - .9 * Math.sin(p[0] * 1.25) * Math.sin(p[1] * 1.25) * Math.sin(p[2] * 1.25);
-      const front = -8.4 - .035 * ax * ax, side = lerp(8, front, sstep(-1, 7, p[2])) + (ax > 10.5 && p[2] > -2 && p[2] < 4 ? 3.5 : 0);
+      const front = -10.2 - .04 * ax * ax, side = lerp(8, front, sstep(-1, 7, p[2])) + (ax > 10.5 && p[2] > -2 && p[2] < 4 ? 3.5 : 0);
       return smax(d, (p[1] - side) * .8, 1.2); },
     tex: p => .2 * Math.sin(p[0] * 2.3 + Math.sin(p[1] * 2.1) * 2) * Math.sin(p[1] * 2.3 + p[2] * 1.4),
   }),
@@ -127,7 +129,7 @@ const HAIR = {
   coda: (P) => ({
     sdf: p => { const ax = Math.abs(p[0]);
       let d = ell(p, [0, -6.1, -1.3], [P.skW + .95, 15, 16.2]);
-      const front = -9.8 - .03 * ax * ax, side = lerp(9, front, sstep(-1, 7, p[2]));
+      const front = -11 - .035 * ax * ax, side = lerp(9, front, sstep(-1, 7, p[2]));
       d = smax(d, (p[1] - side) * .8, 1);
       return smin(d, cap(p, [0, -1, -15.5], [0, 13, -14.5], 2.1), 2); },
     tex: p => .08 * Math.sin(p[0] * 2.4) + .03 * Math.sin(p[1] * 3),
@@ -136,7 +138,7 @@ const HAIR = {
   caschetto: (P) => ({
     sdf: p => { const ax = Math.abs(p[0]);
       let d = ell(p, [0, -3.5, -1.4], [P.skW + 1.7, 18.6, 16.8]);
-      d = smax(d, -ell(p, [0, 6.6, 12], [11.4, 12.4, 15]), 1.4);   // apertura del viso, sotto la frangia
+      d = smax(d, -ell(p, [0, 5.4, 12], [11.4, 13.6, 15]), 1.4);   // apertura del viso, sotto la frangia
       return smax(d, p[1] - (14.8 + .8 * Math.sin(ax * 1.4)), 1.2); },
     tex: p => .07 * Math.sin(p[0] * 1.8 + p[1] * .15) + .04 * Math.sin(p[0] * 3.6),
   }),
@@ -153,8 +155,8 @@ const HAIR = {
   cortif: (P) => ({
     sdf: p => { const ax = Math.abs(p[0]);
       let d = ell(p, [0, -6.2, -1.2], [P.skW + 1.4, 15.2, 16.4]);
-      d = smin(d, ell(p, [-2.5, -9.2, 11.4], [8.5, 3.8, 3.6]), 2.5);                         // ciuffo sulla fronte
-      const front = (p[0] < 2 ? -6 + .25 * p[0] : -9.4) - .03 * ax * ax, side = lerp(10, front, sstep(-1, 7, p[2])) + (ax > 10 && p[2] > -3 && p[2] < 4 ? 8 : 0);
+      d = smin(d, ell(p, [-2.5, -11, 10.4], [8, 3.2, 3.4]), 2.5);                         // ciuffo sulla fronte
+      const front = (p[0] < 2 ? -8.4 + .25 * p[0] : -10.6) - .03 * ax * ax, side = lerp(10, front, sstep(-1, 7, p[2])) + (ax > 10 && p[2] > -3 && p[2] < 4 ? 8 : 0);
       return smax(d, (p[1] - side) * .8, 1.2); },
     tex: p => .07 * Math.sin((p[0] + 6) * 1.3 + p[1] * .6) + .04 * Math.sin(p[0] * 3.1 + p[2]),
   }),
@@ -163,14 +165,14 @@ const HAIR = {
 // ---------- barbe (strato con la tavolozza dei capelli; 'corta' diventa ombra di barba sulla pelle) ----------
 function beardSDF(P, region, th, bump) { const hd = headSDF(P);
   return p => { let d = hd(p) - th - (bump ? .25 * Math.sin(p[0] * 2.2) * Math.sin(p[1] * 2.4) : 0);
-    d = smax(d, -ell(p, [0, 13.3, 12.2], [4.9 * (P.lipW || 1), 2.3, 4]), .8);                  // labbra libere
+    d = smax(d, -ell(p, [0, 13.3 + (P.mouthY || 0), 12.2], [4.9 * (P.lipW || 1), 2.3, 4]), .8);                  // labbra libere
     return smax(d, region(p), .6); }; }
 const BEARD = {
   piena: P => ({ sdf: beardSDF(P, p => { const ax = Math.abs(p[0]); return Math.max(-p[2] - .5, -(p[1] - (ax > 11.6 ? 3.5 : lerp(10.6, 4.5, sstep(4.5, 11.6, ax)))), p[1] - (P.chinY + 3.6 - .03 * ax * ax)); }, .7, 1),
     tex: p => .09 * Math.sin(p[0] * 2.6 + p[1] * 1.3) }),
   corta: P => ({ sdf: beardSDF(P, p => { const ax = Math.abs(p[0]); return Math.max(-p[2] - 1, -(p[1] - (ax > 10.5 ? 2 : 7 + Math.max(0, 7 - ax) * .55)), p[1] - (P.chinY + 4.6)); }, .35, 0), tex: () => 0, ombra: 1 }),
-  baffi: P => ({ sdf: beardSDF(P, p => Math.max(Math.abs(p[1] - 11.2) - .9, Math.abs(p[0]) - 4.6, 9 - p[2]), .8, 0), tex: p => .06 * Math.sin(p[0] * 3) }),
-  pizzetto: P => ({ sdf: (() => { const a = beardSDF(P, p => Math.max(Math.abs(p[1] - 11.2) - .9, Math.abs(p[0]) - 4.6, 9 - p[2]), .8, 0),
+  baffi: P => ({ sdf: beardSDF(P, p => Math.max(Math.abs(p[1] - 11.2 - (P.mouthY || 0)) - .9, Math.abs(p[0]) - 4.6, 9 - p[2]), .8, 0), tex: p => .06 * Math.sin(p[0] * 3) }),
+  pizzetto: P => ({ sdf: (() => { const a = beardSDF(P, p => Math.max(Math.abs(p[1] - 11.2 - (P.mouthY || 0)) - .9, Math.abs(p[0]) - 4.6, 9 - p[2]), .8, 0),
       b = beardSDF(P, p => Math.max(14.6 - p[1], Math.abs(p[0]) - 3.4, 6 - p[2]), .95, 1); return p => Math.min(a(p), b(p)); })(), tex: p => .08 * Math.sin(p[0] * 2.6 + p[1]) }),
 };
 
@@ -212,6 +214,7 @@ const rotY = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [c * p[0
 function bake(P, yaw, hairFn, outfitFn, opt = {}) {
   const head = headSDF(P), hairO = hairFn ? hairFn(P) : null, hair = hairO && hairO.sdf, outfit = outfitFn ? outfitFn(P) : null;
   const cx = opt.cx ?? 30, cy = opt.cy ?? 24.5;
+  const EYE = eyeOf(P), mY = P.mouthY || 0, eyeSDF = eyeSDFof(P);
   const parts = p => { const a = head(p), e = eyeSDF(p), h = hair ? hair(p) : 1e9, o = outfit ? outfit.sdf(p) : 1e9; return { a, e, h, o, d: Math.min(a, e, h, o) }; };
   const toModel = w => rotY(w, -yaw);
   const sceneD = w => parts(toModel(w)).d;
@@ -242,18 +245,18 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
           m = c > .965 ? 'p' : c > .84 ? 'i' : 'w';
         } else {
           m = 's';
-          if (lipSDF(p) < .2) m = 'l';
-          { const ax = Math.abs(p[0]), u = (ax - 1.9) / 7.9; // sopracciglia: testa più piena all'interno, coda sottile all'esterno
-            if (u > 0 && u < 1 && p[2] > 5) { const yb = -3.2 + (P.fem ? -1.1 : -.55) * Math.sin(Math.PI * Math.min(1, u * 1.25)) + u * .5, th = (P.fem ? 1.05 : 1.6) * (1 - u * .45);
+          if (lipSDF(p, mY) < .2) m = 'l';
+          { const ax = Math.abs(p[0]), u = (ax - 1.9 - (EYE.x - 5.5)) / 7.9; // sopracciglia: testa più piena all'interno, coda sottile all'esterno
+            if (u > 0 && u < 1 && p[2] > 5) { const yb = -3.2 + (EYE.y - .2) - (EYE.r - 3) * .5 + (P.fem ? -1.1 : -.55) * (P.browArch ?? 1) * Math.sin(Math.PI * Math.min(1, u * 1.25)) + u * (P.browTilt ?? 0), th = (P.fem ? 1.05 : 1.6) * (P.browTh ?? 1) * (1 - u * .45);
               if (Math.abs(p[1] - yb) < th / 2) m = 'f'; } }
           if (P.age && m === 's') { const ax = Math.abs(p[0]);
             const seg = (x0, y0, x1, y1) => { const dx = x1 - x0, dy = y1 - y0; let t = ((ax - x0) * dx + (p[1] - y0) * dy) / (dx * dx + dy * dy); t = Math.max(0, Math.min(1, t)); return Math.hypot(ax - x0 - dx * t, p[1] - y0 - dy * t); };
             if (p[2] > 7 && ax < 7 && (Math.abs(p[1] + 8.6 - .02 * ax * ax) < .32 || Math.abs(p[1] + 6.9 - .02 * ax * ax) < .28)) m = 'R';  // fronte
-            if (p[2] > 6 && seg(3.1, 10.2, 5.2, 14.2) < .4) m = 'R';                                                      // piega naso-labiale
+            if (p[2] > 6 && seg(3.1, 10.2, 5.2, 14.2 + mY) < .4) m = 'R';                                                      // piega naso-labiale
             if (p[2] > 6 && (seg(9, .2, 10.6, -.8) < .3 || seg(9, 1.2, 10.6, 2.2) < .3)) m = 'R';                          // zampe di gallina
             if (p[2] > 6 && Math.abs(Math.hypot((ax - EYE.x) / 1.5, (p[1] - 2.2) / .9) - 2) < .28 && p[1] > 2.2) m = 'R';    // borse sotto gli occhi
           }
-          if (Math.abs(p[1] - 13.1) < .5 && Math.abs(p[0]) < 4.2 * (P.lipW || 1) && p[2] > 10) m = 'm';
+          if (Math.abs(p[1] - 13.1 - mY) < .5 && Math.abs(p[0]) < 4.2 * (P.lipW || 1) && p[2] > 10) m = 'm';
           if (Math.hypot(Math.abs(p[0]) - 1.35, p[1] - (P.noseY + 1.75)) < .7 && n[1] > .25) m = 'n';
           // ombra portata dei capelli sulla pelle
           if (hair) { let t = .6, s = 0; for (let i = 0; i < 40; i++) { const q = [hit[0] + LIGHT[0] * t, hit[1] + LIGHT[1] * t, hit[2] + LIGHT[2] * t]; const d = hairOnly(q); if (d < .02) { s = 1; break; } t += Math.max(d, .1); if (t > 12) break; } if (s) shadowN++; }

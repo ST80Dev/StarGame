@@ -38,4 +38,6 @@ Teste **disegnate intere** pixel per pixel a 60×72, con luci, ombre e lineament
 - Stato: 12 teste (`m1`..`m6`, `f1`..`f6`: equilibrato, lungo e magro, largo, anziano con rughe, giovane, naso aquilino; equilibrata, viso a cuore, tonda, matura, lunga, decisa) × 2 viste. Capelli cotti su ogni testa: uomo `corti`, `rasati`, `ricci`, `coda` (o calvo); donna `lunghi`, `caschetto`, `raccolti`, `cortif`. Barbe: `piena`, `corta` (ombra sulla pelle), `baffi`, `pizzetto`. Abito: solo `uniforme` per ora.
 - `ritratto(seed, { sesso, vista })` in `teste.js`: generatore deterministico (nessun `Math.random`). `teste/galleria12.html` mostra le 12 teste; `?m=gen&n=24&s=<seed>` i ritratti generati.
 - Cottura: `node prototipi/ritratti/teste/scolpisci.cjs` (tutte, 4 processi, ~3 min) oppure `… scolpisci.cjs m4,f4` per ricuocere solo alcune teste.
+- Ogni testa ha occhi propri (`eyeX`, `eyeY`, `eyeR`, `tilt`: valori positivi abbassano l'angolo esterno), sopracciglia (`browTh`, `browArch`, `browTilt`), bocca (`lipW`, `mouthY`). Attaccature dei capelli alzate: fronte scoperta.
+- Proposta in corso: togliere la vista di tre quarti (a 60×72 rende male). Le basi Q sono ancora cotte ma non più mostrate; `teste/fronti.html` esporta solo le viste di fronte.
 - Scartata: la variante "tre quarti asciutto" (peggiore secondo l'utente); il tre quarti si corregge testa per testa se serve.

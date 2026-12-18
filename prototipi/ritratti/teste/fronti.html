@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Fronti</title><style>canvas{width:60px;height:72px}</style></head>
+<body><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, hm = ['corti', 'rasati', 'ricci', 'corti', 'coda', 'ricci'], hf = ['lunghi', 'caschetto', 'raccolti', 'cortif', 'lunghi', 'caschetto'];
+for (const s of ['m', 'f']) for (let i = 1; i <= 6; i++) { const kv = s + i + 'F', sk = T_PELLE[(i * 3 + (s === 'f' ? 1 : 0)) % 8], hc = i === 4 ? T_GRIGI[1] : T_CAPELLI[(i * 2) % 7];
+  const h = (s === 'm' ? hm : hf)[i - 1], st = [{ rows: B.abiti[kv + ':uniforme'], pal: t_abito(T_UNIFORMI[i % 6]) }];
+  if (s === 'm' && (i === 3 || i === 6)) st.push({ rows: B.barbe[kv + ':' + (i === 3 ? 'piena' : 'pizzetto')], pal: t_strato(hc) });
+  st.push({ rows: B.capelli[kv + ':' + h], pal: h === 'rasati' ? t_strato(t_hexOf(T_MIX(T_HEX(hc), T_HEX(sk), .45))) : t_strato(hc) });
+  document.body.append(testa(B.teste[kv], { pelle: sk, iride: T_IRIDE[i % 6], fem: s === 'f', capelli: hc }, st)); }
+for (const s of ['m', 'f']) for (let i = 1; i <= 6; i++) { const kv = s + i + 'F';
+  document.body.append(testa(B.teste[kv], { pelle: T_PELLE[2], iride: T_IRIDE[0], fem: s === 'f', capelli: T_CAPELLI[2] }, [{ rows: B.abiti[kv + ':uniforme'], pal: t_abito('#3c3c44') }])); }
+</script></body></html>
