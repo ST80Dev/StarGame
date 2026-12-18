@@ -25,9 +25,11 @@ function headSDF(P) {
   return function (p) {
     const ax = Math.abs(p[0]), q = [ax, p[1], p[2]];
     let d = ell(p, [0, -5.5, -1], [P.skW, 14.6, 15.6]);                       // cranio
-    d = smin(d, ell(p, [0, 4.5, 2.6], [P.faceW, 12.4, 11.3]), 6);               // massa del viso
-    d = smin(d, ell(q, [P.jawX, 12.6, .5], [P.jawR, 6.0, 7.6]), 9);              // mandibola
-    d = smin(d, sph(p, [0, P.chinY, 8.4], P.chinR), 7.5);                        // mento
+    d = smin(d, ell(p, [0, 3.8, 2.6], [P.faceW - .7, 11.6, 11.3]), 6);               // massa del viso
+    d = smin(d, ell(q, [P.jawX, 12.6, -.6], [P.jawR, 5.6, 7.2]), 7);              // mandibola
+    d = smin(d, sph(p, [0, P.chinY, 8.4], P.chinR), 7.5);
+    d = smax(d, -ell(q, [13.4, 10.4, 1.6], [2.2, 3.4, 3]), 3.6);            // incavo sotto lo zigomo
+    d = smax(d, -ell(q, [10.4, 19.5, 0], [4.2, 2.6, 6.5]), 3);               // sotto la mandibola, verso il collo                        // mento
     d = smin(d, ell(q, [7.4, 3.6, 8.6], [4, 2.8, 3.2]), 4.5);                  // zigomi
     d = smin(d, ell(q, [5.2, 9.6, 10.4], [3.2, 3.4, 2.6]), 2.4);               // guance accanto al naso (piega naso-labiale)
     d = smin(d, cap(q, [2.2, -3.4, 11.6], [9.4, -3.6, 8.8], P.brow), 3);       // arcata sopracciliare
@@ -50,9 +52,9 @@ const eyeSDF = p => sph([Math.abs(p[0]), p[1], p[2]], [EYE.x, EYE.y, EYE.z], EYE
 const lipSDF = p => Math.min(ell(p, [0, 12.2, 12.4], [4.6, 1.8, 2.5]), ell(p, [0, 14.3, 11.6], [4.1, 2, 2.6]));
 
 const TESTE = {
-  uomo: { fem: 0, skW: 14.4, faceW: 12.2, jawX: 5.2, jawR: 6.2, chinY: 17.4, chinR: 4.6, brow: 2.0, noseY: 8.6, noseZ: 0, noseW: 1.65, tipR: 2.2,
+  uomo: { fem: 0, skW: 14.4, faceW: 12.2, jawX: 5.6, jawR: 5.8, chinY: 17.4, chinR: 4.6, brow: 2.0, noseY: 8.6, noseZ: 0, noseW: 1.65, tipR: 2.2,
     lipU: 0, lipL: 0, earX: 14, neck: 7.4, lidU: -1.65, lidL: 1.5 },
-  donna: { fem: 1, skW: 13.8, faceW: 11.4, jawX: 4.4, jawR: 5.4, chinY: 16.4, chinR: 4.0, brow: 1.6, noseY: 8.2, noseZ: -.7, noseW: 1.3, tipR: 1.9,
+  donna: { fem: 1, skW: 13.8, faceW: 11.4, jawX: 4.8, jawR: 5.0, chinY: 16.4, chinR: 4.0, brow: 1.6, noseY: 8.2, noseZ: -.7, noseW: 1.3, tipR: 1.9,
     lipU: .3, lipL: .5, earX: 12.6, neck: 6.3, lidU: -1.95, lidL: 1.55 },
 };
 
@@ -215,7 +217,7 @@ function layers(px) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = owner(x, y); if (!o) continue; const q = px[y][x];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; const o2 = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? null : owner(xx, yy);
       const q2 = o2 && px[yy][xx];
-      if (!o2 || (o2 !== o && q.z - q2.z > 1.2)) { outl[o].push([x, y, 0]); break; } if (o2 === o && q.z - q2.z > (dy > 0 ? 3.0 : 3.6)) { outl[o].push([x, y, dy > 0 ? 1 : 0]); break; } } }
+      if (!o2 || (o2 !== o && q.z - q2.z > 1.2)) { outl[o].push([x, y, 0]); break; } if (o2 === o && q.z - q2.z > (dy > 0 ? 3.0 : 3.6)) { outl[o].push([x, y, 1]); break; } } }
   for (const o of 'bhc') for (const [x, y, soft] of outl[o]) grids[o][y][x] = soft && /[0-4]/.test(grids[o][y][x]) ? '5' : 'k';
   return { base: base.map(r => r.join('')), hair: hair.map(r => r.join('')), cloth: cloth.map(r => r.join('')) };
 }
