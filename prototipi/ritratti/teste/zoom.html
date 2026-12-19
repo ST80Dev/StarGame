@@ -1,9 +1,0 @@
-<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Zoom</title>
-<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(2,480px);gap:8px}canvas{width:480px;height:576px;image-rendering:pixelated}</style></head>
-<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
-const B = TESTE_BASI, q = new URLSearchParams(location.search), sk = T_PELLE[+(q.get('p') || 2)];
-const ks = (q.get('k') || 'uomoF,uomoQ').split(',');
-for (const k of ks) { const hk = Object.keys(B.capelli).find(n => n.startsWith(k + ':'));
-  document.getElementById('g').append(testa(B.teste[k], { pelle: sk, iride: T_IRIDE[+(q.get('i') || 0)], fem: k.startsWith('donna'), capelli: T_CAPELLI[+(q.get('c') || 2)] }, [
-    { rows: B.abiti[k + ':uniforme'], pal: t_abito(q.get('a') || '#3e4a5e') }, { rows: B.capelli[hk], pal: t_strato(T_CAPELLI[+(q.get('c') || 2)]) }])); }
-</script></body></html>

@@ -40,7 +40,30 @@ function t_palette(o) {
 }
 function t_strato(hex, extra = {}) { const r = t_ramp(hex, { hiAmt: .26 }); const P = { k: r.k }; for (let k = 0; k < 6; k++) P[k] = r[k]; return Object.assign(P, extra); }
 const T_ORO = t_ramp('#b0904e', { sh: [.8, .74, .68] });
-function t_abito(hex, mostrina = ['#8a3a34', '#3a5a86']) { return t_strato(hex, { g: T_ORO[0], G: T_ORO[2], H: T_ORO[4], q: T_HEX(mostrina[0]), r: T_HEX(mostrina[1]) }); }
+/* abito: stoffa principale (0-5), seconda stoffa (a-f), terza (u v w), metallo (g G H), mostrine o gemme (q r) */
+function t_abito(hex, o = {}) {
+  if (Array.isArray(o)) o = { mostrina: o };
+  const m = o.metallo ? t_ramp(o.metallo, { sh: [.8, .76, .74] }) : T_ORO, sec = t_ramp(o.seconda || '#c8c2b4'), ter = t_ramp(o.terza || '#3a3434');
+  const most = o.mostrina || ['#8a3a34', '#3a5a86'];
+  const P = t_strato(hex, { g: m[0], G: m[2], H: m[4], q: T_HEX(most[0]), r: T_HEX(most[1]), u: ter[1], v: ter[2], w: ter[4] });
+  'abcdef'.split('').forEach((c, i) => P[c] = sec[i]);
+  return P;
+}
+/* combinazioni di colori per abito: [principale, seconda, terza, metallo] */
+const T_ABITI = {
+  uniforme: [['#3e4a5e', '#a08a4e'], ['#4a5242', '#8a7a4a'], ['#3c3c44', '#7a2e2e'], ['#5a5048', '#3a3a3a'], ['#2e3a44', '#6a6a70', null, '#a8acb0']],
+  revers: [['#3a4456', '#d8d4c8', '#2a2a30'], ['#4e5444', '#c8c0a8', '#5a2a24'], ['#2c2c32', '#dcd8d0', '#7a2a2a'], ['#5a4a3a', '#d0c8b0', '#2a3446']],
+  parata: [['#e2ddd2', '#7a2a2e'], ['#24304a', '#a03030'], ['#2a2a2e', '#305a8a'], ['#6a2a2e', '#d8d0bc']],
+  tuta: [['#8a5a36', '#5a5a5a', '#3a3632', '#a8acb0'], ['#5a6a4a', '#3a3a3a', '#2a2a2a', '#a8acb0'], ['#4a5a6e', '#d0c8b8', '#2e2e34', '#c0c4c8'], ['#7a7a72', '#8a4a2a', '#3a3a3a', '#a8acb0']],
+  maglia: [['#3a3e46', '#5a5248'], ['#6a5a48', '#4a4038'], ['#2e3a36', '#4a4a44'], ['#7a3a32', '#3a3030'], ['#c8c0b0', '#8a8070']],
+  tunica: [['#7a6448', '#c8b080', '#5a3a2a'], ['#4a3e5a', '#a89060', '#2a2a2a'], ['#5a6a5a', '#d0c8b0', '#6a4a2a'], ['#8a4a36', '#d8c8a0', '#3a2a22'], ['#d8d0c0', '#6a4a8a', '#4a3a2a']],
+  abito: [['#6a2a3a', '#d8c8a8', null, '#c0a060'], ['#2a4a5a', '#c8c0d0', null, '#c8c8cc'], ['#4a3a6a', '#d0b080', null, '#c0a060'], ['#3a5a4a', '#e0d8c0', null, '#c0a060'], ['#7a5a3a', '#2a2a2a', null, '#c0a060']],
+  armatura: [['#7a7e86', '#3a3a3a', null, '#b09050', '#8a3030'], ['#8a6a44', '#3a2a22', null, '#d0c080', '#3a5a6a'], ['#3a3e44', '#2a2a2a', null, '#b09050', '#8a3030'], ['#5a6a6a', '#2a2a2a', null, '#c0c4c8', '#a08a4a']],
+  corte: [['#3e2e5a', '#6a1e2a', null, '#c8a050'], ['#2a4a4e', '#d0c8b0', null, '#c8a050'], ['#6a2e36', '#2a2a3a', null, '#c8a050'], ['#e0d8c8', '#3a2a4a', null, '#c8a050'], ['#1e2228', '#7a5a2a', null, '#d0b060']],
+  giacca: [['#5a4a3a', '#d8d0bc', '#8a3a3a'], ['#3a4a4a', '#c8c0b0', '#a08a4a'], ['#4a3a3a', '#dcd4c4', '#3a5a7a'], ['#6a6a60', '#d0c8b8', '#5a6a4a']],
+};
+function t_abitoDa(nome, i) { const c = T_ABITI[nome][i % T_ABITI[nome].length];
+  return t_abito(c[0], { seconda: c[1], terza: c[2] || undefined, metallo: c[3] || undefined, mostrina: c[4] ? [c[4], c[1]] : undefined }); }
 function t_hexOf(c) { return '#' + c.map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0')).join(''); }
 
 /* compone base + strati su un canvas 60x72 */
@@ -70,21 +93,26 @@ const T_GRIGI = ['#6e6a66', '#8e8a84', '#b8b4ae'];
 const T_UNIFORMI = ['#3e4a5e', '#4a5242', '#4a3e46', '#3c3c44', '#5a5048', '#2e3a44'];
 const T_MOSTRINE = [['#8a3a34', '#3a5a86'], ['#a08a4a', '#3a3a3a'], ['#3a6a5a', '#8a8a8a'], ['#6a3a6a', '#a08a4a']];
 const T_ANZIANI = { m4: 1, f4: 1 };
-/* opt: { sesso:'m'|'f', vista:'F'|'Q' }. Ritorna { canvas, scelta } */
+/* abiti con il loro peso nella scelta (per sesso) */
+const T_SCELTA_ABITI = {
+  m: [['uniforme', 3], ['revers', 3], ['parata', 1], ['tuta', 2], ['maglia', 2], ['tunica', 1.5], ['armatura', 1.5], ['corte', 1], ['giacca', 2]],
+  f: [['uniforme', 3], ['revers', 2], ['parata', 1], ['tuta', 2], ['maglia', 2], ['tunica', 1.5], ['abito', 3], ['armatura', 1], ['corte', 1.5], ['giacca', 1.5]],
+};
+/* opt: { sesso:'m'|'f', abito }. Solo vista frontale. Ritorna { canvas, scelta } */
 function ritratto(seed, opt = {}) {
   const B = TESTE_BASI, r = t_rng('ritratto|' + seed);
-  const sesso = opt.sesso || (r() < .5 ? 'm' : 'f'), vista = opt.vista || (r() < .5 ? 'F' : 'Q');
-  const testaId = sesso + (1 + Math.floor(r() * 6)), kv = testaId + vista, anz = !!T_ANZIANI[testaId];
+  const sesso = opt.sesso || (r() < .5 ? 'm' : 'f');
+  const testaId = sesso + (1 + Math.floor(r() * 6)), kv = testaId + 'F', anz = !!T_ANZIANI[testaId];
   const pelle = t_pick(r, T_PELLE), iride = t_pick(r, T_IRIDE);
   const capelli = anz && r() < .75 ? t_pick(r, T_GRIGI) : t_pick(r, T_CAPELLI);
   const stile = sesso === 'm' ? t_wpick(r, [['corti', 3], ['rasati', 2], ['ricci', 2], ['coda', 1], [null, anz ? 2 : .6]])
                               : t_wpick(r, [['lunghi', 3], ['caschetto', 2], ['raccolti', 2], ['cortif', 2]]);
   const barba = sesso === 'm' && r() < .45 ? t_wpick(r, [['piena', 2], ['corta', 2], ['baffi', 1], ['pizzetto', 1]]) : null;
-  const abito = t_pick(r, T_UNIFORMI), most = t_pick(r, T_MOSTRINE);
+  const abito = opt.abito || t_wpick(r, T_SCELTA_ABITI[sesso]), variante = Math.floor(r() * 8);
   const palCap = stile === 'rasati' ? t_strato(t_hexOf(T_MIX(T_HEX(capelli), T_HEX(pelle), .45))) : t_strato(capelli);
-  const strati = [{ rows: B.abiti[kv + ':uniforme'], pal: t_abito(abito, most) }];
+  const strati = [{ rows: B.abiti[kv + ':' + abito], pal: t_abitoDa(abito, variante) }];
   if (barba) strati.push({ rows: B.barbe[kv + ':' + barba], pal: t_strato(capelli) });
   if (stile) strati.push({ rows: B.capelli[kv + ':' + stile], pal: palCap });
   const canvas = testa(B.teste[kv], { pelle, iride, fem: sesso === 'f', capelli }, strati);
-  return { canvas, scelta: { testa: testaId, vista, stile: stile || 'calvo', barba } };
+  return { canvas, scelta: { testa: testaId, stile: stile || 'calvo', barba, abito, variante } };
 }

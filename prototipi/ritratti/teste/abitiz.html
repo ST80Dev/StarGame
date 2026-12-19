@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Abiti zoom</title>
+<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(5,190px);gap:6px}canvas{width:190px;height:228px;image-rendering:pixelated;display:block}</style></head>
+<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, q = new URLSearchParams(location.search), g = document.getElementById('g'), k = q.get('k') || 'f1', v = +(q.get('v') || 0);
+for (const o of Object.keys(T_ABITI)) { const kv = k + 'F', f = k[0] === 'f', hc = T_CAPELLI[1];
+  const c = testa(B.teste[kv], { pelle: T_PELLE[3], iride: T_IRIDE[0], fem: f, capelli: hc }, [{ rows: B.abiti[kv + ':' + o], pal: t_abitoDa(o, v) }]);
+  // ritaglio della parte bassa (abito) ingrandita
+  const cv = document.createElement('canvas'); cv.width = 60; cv.height = 72; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(c, 0, 36, 60, 36, 0, 0, 60, 72); g.append(cv); }
+</script></body></html>

@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path');
 const W = 60, H = 72;
 
 // ---------- primitive SDF ----------
-const len = (x, y, z) => Math.hypot(x, y, z);
+const len = (x, y, z = 0) => Math.hypot(x, y, z);
 function ell(p, c, r) { const x = (p[0] - c[0]) / r[0], y = (p[1] - c[1]) / r[1], z = (p[2] - c[2]) / r[2];
   const k0 = len(x, y, z), k1 = len(x / r[0], y / r[1], z / r[2]); return k1 ? k0 * (k0 - 1) / k1 : -Math.min(...r); }
 const sph = (p, c, r) => len(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r;
@@ -186,25 +186,130 @@ function torsoSDF(p) {
   d = smin(d, cap(q, [22, 40, -3.5], [25, 75, -3.5], 6.8), 4);     // braccio
   return d;
 }
+// busto di pelle sotto gli abiti: clavicole e incavo alla base del collo, visibili nelle scollature
+function bodySDF(p) {
+  const q = [Math.abs(p[0]), p[1], p[2]];
+  let d = torsoSDF(p);
+  d = smin(d, cap(q, [1.8, 31.2, 5.2], [11, 30.2, 2.2], .75), 1.1);
+  return smax(d, -sph(p, [0, 30.6, 7.4], 1.3), 1);
+}
+// ---------- abiti (frontali): ogni abito è un volume sopra il busto + dettagli per materiale ----------
+// dettagli: null = stoffa principale, 'S' = seconda stoffa, 'T' = terza (cravatta, cinghie, sciarpa),
+// 'g' = metallo, 'x' = cucitura/bordo scuro, 'q' 'r' = mostrine/gemme
+const cloth = (p, t = .7) => bodySDF(p) - t;
+const rnk = p => len(p[0], 0, p[2] + 2.9);
+const segD = (x, y, x0, y0, x1, y1) => { const dx = x1 - x0, dy = y1 - y0; let t = ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy); t = Math.max(0, Math.min(1, t)); return Math.hypot(x - x0 - dx * t, y - y0 - dy * t); };
+const front = p => p[2] > 0;
+function mandarin(P, h = 2.8, yc = 28.6) { const nr = P.neck + 1.7; return p => smax(rnk(p) - nr, Math.abs(p[1] - (yc + .14 * (p[2] + 2.9))) - h, .7); }
+const epaulet = p => cap([Math.abs(p[0]), p[1], p[2]], [12.5, 30.4, -3.6], [21.5, 34.6, -3.6], 1.5) - .2;
 const OUTFIT = {
-  // uniforme con colletto alto, abbottonatura a destra, spalline e mostrina
-  uniforme: (P) => {
-    const nr = P.neck + 1.7;
-    const collar = p => { const r = len(p[0], 0, p[2] + 2.9) - nr; return smax(r, Math.abs(p[1] - (28.6 + .14 * (p[2] + 2.9))) - 2.8, .7); };
-    const ep = p => { const q = [Math.abs(p[0]), p[1], p[2]]; return cap(q, [12.5, 30.4, -3.6], [21.5, 34.6, -3.6], 1.5) - .2; }; // spalline
-    const sdf = p => Math.min(smin(torsoSDF(p), collar(p), 2.2), ep(p));
-    const detail = (p) => {
-      const ax = Math.abs(p[0]);
-      const top = 28.6 + .14 * (p[2] + 2.9) - 2.8;
-      if (len(p[0], 0, p[2] + 2.9) < nr + 1.2 && Math.abs(p[1] - top) < .65) return 'g';                    // filo del colletto
-      if (ep(p) < .05) return 'g';                                                                        // spalline
-      if (Math.abs(p[0] - 4.2) < .42 && p[1] > 31.5 && p[2] > 0) return 'x';                                // abbottonatura
-      if (Math.abs(p[0] - 6) < .65 && p[1] > 34 && ((p[1] - 35) % 5 + 5) % 5 < 1.15 && p[2] > 0) return 'g'; // bottoni
-      if (p[0] < -6 && p[0] > -12.6 && p[1] > 37.5 && p[1] < 39.8 && p[2] > 0) return (Math.floor((-p[0] - 6) / 2.2) % 2) ? 'r' : 'q'; // mostrina
-      return null;
-    };
-    return { sdf, detail, tex: () => 0 };
-  },
+  // uniforme da ufficiale: colletto alto, abbottonatura laterale, spalline, mostrina
+  uniforme: P => { const col = mandarin(P), nr = P.neck + 1.7;
+    return { sdf: p => Math.min(smin(cloth(p), col(p), 2.2), epaulet(p)), tex: () => 0,
+      detail: p => { const ax = Math.abs(p[0]), top = 28.6 + .14 * (p[2] + 2.9) - 2.8;
+        if (rnk(p) < nr + 1.2 && Math.abs(p[1] - top) < .65) return 'g';
+        if (epaulet(p) < .05) return 'S';
+        if (Math.abs(p[0] - 4.2) < .42 && p[1] > 31.5 && front(p)) return 'x';
+        if (Math.abs(p[0] - 6) < .65 && p[1] > 34 && ((p[1] - 35) % 5 + 5) % 5 < 1.15 && front(p)) return 'g';
+        if (p[0] < -6 && p[0] > -12.6 && p[1] > 37.5 && p[1] < 39.8 && front(p)) return (Math.floor((-p[0] - 6) / 2.2) % 2) ? 'r' : 'q';
+        return null; } }; },
+  // giacca militare a revers, camicia e cravatta
+  revers: P => { const sc = p => smax(rnk(p) - (P.neck + .9), Math.abs(p[1] - 29.4) - 1.6, .5);
+    return { sdf: p => Math.min(smin(cloth(p), sc(p), 1.5), epaulet(p)), tex: p => .03 * Math.sin(p[0] * 1.3),
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (epaulet(p) < .05) return 'g';
+        if (y < 31 && rnk(p) < P.neck + 1.6) return 'S';
+        if (front(p) && y > 29 && y < 41.5) { const ve = 1.3 + (y - 29) * .42;
+          if (ax < ve) { if (ax < (y < 31.2 ? 1.3 : .8 + (y - 31) * .07)) return 'T'; return 'S'; }
+          if (ax - ve < .5) return 'x';
+          if (Math.abs(ax - ve - 3.2 + (y - 29) * .12) < .35 && y < 36) return 'x'; }
+        if (front(p) && ax < .35 && y >= 41.5) return 'x';
+        if (front(p) && Math.abs(ax - 2) < .6 && (Math.abs(y - 43.5) < .6 || Math.abs(y - 47) < .6)) return 'g';
+        if (p[0] < -7 && p[0] > -12.4 && y > 38 && y < 39.8 && front(p)) return (Math.floor((-p[0] - 7) / 1.8) % 3) === 1 ? 'r' : 'q';
+        return null; } }; },
+  // uniforme da parata: colletto alto bordato, fascia diagonale, cordone d'oro, spalline
+  parata: P => { const col = mandarin(P, 3.1, 28.3), nr = P.neck + 1.7;
+    return { sdf: p => Math.min(smin(cloth(p), col(p), 2.2), epaulet(p) - .3), tex: () => 0,
+      detail: p => { const x = p[0], y = p[1];
+        if (rnk(p) < nr + 1.2 && Math.abs(p[1] - (28.3 + .14 * (p[2] + 2.9) - 3.1)) < .7) return 'g';
+        if (epaulet(p) < .4) return 'g';
+        if (front(p) && (segD(x, y, -15, 33.5, -6, 40) < .45 || segD(x, y, -6, 40, -14, 43.5) < .45)) return 'g';
+        if (front(p)) { const dd = segD(x, y, 14, 31, -12, 50); if (dd < 2) return dd > 1.55 ? 'g' : 'S'; }
+        if (front(p) && Math.abs(x) < .35 && y > 31) return 'x';
+        if (front(p) && Math.abs(x + 3.5) < .6 && ((y - 34) % 4.5 + 4.5) % 4.5 < 1.1 && y > 33) return 'g';
+        return null; } }; },
+  // tuta di volo: anello al collo, zip, cinghie, toppa sulla spalla
+  tuta: P => { const ring = p => len(rnk(p) - (P.neck + 2.3), p[1] - 29.2) - 1.6;
+    return { sdf: p => smin(cloth(p, .9), ring(p), 1), tex: p => .035 * Math.sin(p[0] * .9 + p[1] * .5) + .03 * Math.sin(p[1] * 1.7),
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (ring(p) < .15) return 'S';
+        if (front(p) && Math.abs(p[0] - 1.5) < .38 && y > 30.5) return 'g';
+        if (front(p) && Math.abs(ax - 7.5) < 1.1 && y > 31.5) return Math.abs(y - 41.5) < 1 ? 'g' : 'T';
+        if (front(p) && Math.abs(y - 41.5) < .85 && ax < 13) return 'T';
+        if (p[0] < -15 && p[0] > -21 && y > 35.5 && y < 40.5) return y < 37.2 ? 'q' : y < 38.8 ? 'r' : 'q';
+        if (p[0] > 9 && p[0] < 13 && y > 35 && y < 37.5 && front(p)) return 'S';
+        return null; } }; },
+  // maglia a collo alto a coste, toppe sulle spalle
+  maglia: P => { const tn = p => smax(rnk(p) - (P.neck + 1.4), Math.max(23 - p[1], p[1] - 31), .6), roll = p => len(rnk(p) - (P.neck + 1.5), p[1] - 23.6) - 1.1;
+    return { crisp: 1, sdf: p => Math.min(smin(cloth(p), tn(p), 1.2), roll(p)), tex: p => (p[1] < 31 ? .12 * Math.sin(p[1] * 2.9) : .1 * Math.sign(Math.sin(p[0] * 2.2))),
+      detail: p => { if (p[1] < 31 && rnk(p) > P.neck + .8) return 'S'; if (epaulet(p) < 1.6 && Math.abs(p[0]) > 13) return 'S'; return null; } }; },
+  // tunica a portafoglio con bordo e fascia in vita
+  tunica: P => { const vcut = p => Math.max(Math.abs(p[0] + 1.2) - (p[1] - 27.8) * .34, p[1] - 37.5, -p[2] - 1) * .7;
+    return { sdf: p => smax(cloth(p), -vcut(p), .5), tex: p => .06 * Math.sin(p[0] * 1.1 + Math.sin(p[1] * .4)),
+      detail: p => { const x = p[0], y = p[1];
+        if (front(p) && Math.abs(y - 45.8) < 1.1) return 'T';
+        if (front(p) && Math.abs(vcut([x, y, p[2]])) < 1.7 && y < 37.6) return 'S';
+        if (front(p) && y >= 37 && segD(x, y, -1.2 + 3.3, 37.5, 8, 45) < .8) return 'S';
+        if (!front(p) && rnk(p) < P.neck + 2) return 'S';
+        return null; } }; },
+  // abito femminile: scollo tondo con bordo, maniche a sbuffo, collana con pendente
+  abito: P => { const scoop = p => ell(p, [0, 28.2, 8], [8.2, 8.6, 14]);
+    const chain = p => Math.max(Math.abs(p[1] - (30.8 + .05 * p[0] * p[0])) - .32, Math.abs(p[0]) - 5.6, torsoSDF(p) - .35);
+    const gem = p => Math.max(len(p[0], p[1] - 33.6) - .95, torsoSDF(p) - .5);
+    const puff = p => sph([Math.abs(p[0]), p[1], p[2]], [18.5, 33.5, -3.2], 5.6);
+    return { sdf: p => Math.min(smin(smax(cloth(p, .6), -scoop(p), .6), puff(p), 2.5), chain(p), gem(p)), tex: p => .05 * Math.sin(p[0] * 1.6 + p[1] * .3),
+      detail: p => { if (gem(p) < .1) return 'q'; if (chain(p) < .1) return 'g';
+        if (scoop(p) > -1.8 && scoop(p) < 1.8 && p[1] < 38.5) return 'S';
+        if (puff(p) < .3 && torsoSDF(p) > .9) return null;
+        if (front(p) && Math.abs(p[1] - 44.5) < .5) return 'S';
+        return null; } }; },
+  // armatura: gorgiera a lamine, spallacci, piastra pettorale con costola e rivetti
+  armatura: P => { const gor = p => smax(rnk(p) - (P.neck + 2.3), Math.abs(p[1] - 28.6) - 2.6, .6);
+    const paul = p => ell([Math.abs(p[0]), p[1], p[2]], [18.6, 34.8, -3.4], [8.6, 6.4, 8.6]);
+    return { shiny: 1, crisp: 1, sdf: p => Math.min(smin(cloth(p, 1.1), gor(p), 1.4), paul(p)), tex: () => 0,
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (gor(p) < .1 && (Math.abs(y - 27.6) < .3 || Math.abs(y - 29.6) < .3)) return 'x';
+        if (paul(p) < .1) { if (Math.abs(y - 35.6) < .32 || Math.abs(y - 38) < .32) return 'x'; if (Math.abs(ax - 18.6) < .5 && Math.abs(y - 31.4) < .6) return 'g'; return null; }
+        if (front(p) && ax < .3 && y > 32) return 'x';
+        if (front(p) && Math.abs(y - (32.4 + .02 * ax * ax)) < .3 && ax < 11) return 'x';
+        if (front(p) && Math.abs(ax - 9) < .55 && Math.abs(y - 36) < .55) return 'g';
+        if (front(p) && len(p[0] + 5, p[1] - 39.5) < 1.6) return 'q';
+        return null; } }; },
+  // abito di corte: colletto alto svasato ricamato, mantello sulle spalle, fermaglio
+  corte: P => { const R = y => P.neck + 1.4 + Math.max(0, 30 - y) * .42;
+    const flare = p => smax(smax(Math.abs(rnk(p) - R(p[1])) - .5, Math.max(21.2 - p[1], p[1] - 30.5), .3), p[2] - 2.2, .4);
+    const mantle = p => smax(smax(torsoSDF(p) - 1.7, p[1] - 41 - .04 * p[0] * p[0], .8), 8.5 - Math.abs(p[0]) - Math.max(0, 6 - p[2]) * 9, .8);
+    return { sdf: p => Math.min(smin(cloth(p), flare(p), 1.2), mantle(p)), tex: p => .04 * Math.sin(p[0] * .9),
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (len(p[0] + 9.6, p[1] - 32.6) < 1.3 && mantle(p) < .3) return 'g';
+        if (mantle(p) < .1) return 'S';
+        if (flare(p) < .1) return ((Math.floor(y * 1.3) + Math.floor(Math.atan2(p[0], p[2] + 2.9) * 6)) % 2) ? 'g' : null;
+        if (front(p) && ax < 2.3 && y > 30) return ((Math.floor(y * 1.1) + (ax < 1 ? 1 : 0)) % 2) ? 'g' : 'S';
+        return null; } }; },
+  // giacca civile a revers con camicia aperta e sciarpa
+  giacca: P => { const scarf = p => len(rnk(p) - (P.neck + 1.3), p[1] - 29.6) - 1.35;
+    const tail = p => Math.max(segD(p[0], p[1], 2.4, 30, 3.6, 40) - 1.2, torsoSDF(p) - 1.3);
+    return { sdf: p => Math.min(cloth(p), scarf(p), tail(p)), tex: p => .03 * Math.sin(p[0] * 1.4 + p[1] * .3),
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (scarf(p) < .15 || tail(p) < .15) return 'T';
+        if (front(p) && y > 29 && y < 42) { const ve = 1.6 + (y - 29) * .48;
+          if (ax < ve) return 'S';
+          if (ax - ve < .45) return 'x';
+          if (Math.abs(ax - ve - 3.8 + (y - 29) * .1) < .35 && y < 37) return 'x'; }
+        if (front(p) && Math.abs(p[0] + 1) < .3 && y >= 42) return 'x';
+        if (front(p) && Math.abs(p[0] - 1.6) < .55 && Math.abs(y - 44) < .55) return 'g';
+        if (front(p) && p[0] < -8 && p[0] > -12 && Math.abs(y - 43) < .3) return 'x';
+        return null; } }; },
 };
 
 // ---------- rendering ----------
@@ -215,7 +320,7 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
   const head = headSDF(P), hairO = hairFn ? hairFn(P) : null, hair = hairO && hairO.sdf, outfit = outfitFn ? outfitFn(P) : null;
   const cx = opt.cx ?? 30, cy = opt.cy ?? 24.5;
   const EYE = eyeOf(P), mY = P.mouthY || 0, eyeSDF = eyeSDFof(P);
-  const parts = p => { const a = head(p), e = eyeSDF(p), h = hair ? hair(p) : 1e9, o = outfit ? outfit.sdf(p) : 1e9; return { a, e, h, o, d: Math.min(a, e, h, o) }; };
+  const parts = p => { const a = smin(head(p), bodySDF(p), 2.5), e = eyeSDF(p), h = hair ? hair(p) : 1e9, o = outfit ? outfit.sdf(p) : 1e9; return { a, e, h, o, d: Math.min(a, e, h, o) }; };
   const toModel = w => rotY(w, -yaw);
   const sceneD = w => parts(toModel(w)).d;
   const normal = w => { const e = .04, g = i => { const a = w.slice(), b = w.slice(); a[i] += e; b[i] -= e; return sceneD(a) - sceneD(b); }; const n = [g(0), g(1), g(2)], l = len(...n); return n.map(v => v / l); };
@@ -223,6 +328,7 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
   const gazeModel = rotY(rotY([0, 0, 1], yaw * .6), -yaw);
   const SS = 3, out = [];
   for (let y = 0; y < H; y++) { const row = [];
+    if (y < (opt.y0 || 0)) { for (let x = 0; x < W; x++) row.push(null); out.push(row); continue; }
     for (let x = 0; x < W; x++) {
       let hits = 0; const acc = {}, cnt = {}; let zsum = 0, shadowN = 0;
       for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
@@ -238,7 +344,8 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
         let m;
         const mn = Math.min(pr.a, pr.e, pr.h, pr.o);
         if (mn === pr.h) { m = 'h'; sh += hairO.tex(p); }
-        else if (mn === pr.o) m = outfit.detail(p) || 'o';
+        else if (mn === pr.o) { m = outfit.detail(p) || 'o'; sh += outfit.tex ? outfit.tex(p) : 0;
+          if (outfit.shiny && m !== 'x') { const nl = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]; const rz = 2 * nl * n[2] - LIGHT[2]; sh = sh * .8 + .75 * Math.pow(Math.max(0, rz), 10) - .05; } }
         else if (mn === pr.e) {
           const v = [p[0] - Math.sign(p[0]) * EYE.x, p[1] - EYE.y, p[2] - EYE.z], vl = len(...v);
           const c = (v[0] * gazeModel[0] + v[1] * gazeModel[1] + v[2] * gazeModel[2]) / vl;
@@ -265,7 +372,7 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
       }
       if (hits < SS * SS / 2) { row.push(null); continue; }
       const mat = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
-      row.push({ sh: acc[mat] / cnt[mat], mat, z: zsum / hits, shadow: shadowN > hits / 2 });
+      row.push({ sh: acc[mat] / cnt[mat], mat, z: zsum / hits, shadow: shadowN > hits / 2, crisp: !!(outfit && outfit.crisp) });
     }
     out.push(row); }
   return out;
@@ -279,6 +386,11 @@ function soften(px) {
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const c = px[y][x]; if (!c || c.mat !== 's') continue;
     let s = c.sh * 4, n = 4; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = px[y + dy][x + dx]; if (q && q.mat === 's') { s += g[y + dy][x + dx]; n++; } }
     c.sh = s / n; }
+  // stoffa: due passate più larghe, salvo gli abiti a trama netta (coste, metallo)
+  for (let pass = 0; pass < 2; pass++) { const g2 = px.map(r => r.map(c => c && c.sh));
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const c = px[y][x]; if (!c || !'oST'.includes(c.mat) || c.crisp) continue;
+      let s = c.sh * 2, n = 2; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const q = px[y + dy][x + dx]; if (q && q.mat === c.mat) { s += g2[y + dy][x + dx]; n++; } }
+      c.sh = s / n; } }
   return px;
 }
 function layers(px) {
@@ -289,6 +401,8 @@ function layers(px) {
       if (m === 'h') h[x] = String(tone(t, TH.h));
       else if (m === 'o') c[x] = String(tone(t, TH.o));
       else if ('gxqr'.includes(m)) c[x] = m === 'g' ? (t > .62 ? 'g' : t > .4 ? 'G' : 'H') : m === 'x' ? 'k' : m;
+      else if (m === 'S') c[x] = 'abcdef'[tone(t, TH.o)];
+      else if (m === 'T') c[x] = 'uuvvww'[tone(t, TH.o)];
       else if (m === 's') { b[x] = String(tone(t, TH.s)); if (q.shadow) h[x] = 's'; }
       else if (m === 'w') b[x] = t > .52 ? 'w' : 'W';
       else if (m === 'i') b[x] = t > .5 ? 'i' : 'I';
@@ -308,26 +422,23 @@ function layers(px) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = owner(x, y); if (!o) continue; const q = px[y][x];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; const o2 = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? null : owner(xx, yy);
       const q2 = o2 && px[yy][xx];
-      if (!o2 || (o2 !== o && q.z - q2.z > 1.2)) { outl[o].push([x, y, 0]); break; } if (o2 === o && q.z - q2.z > (dy > 0 ? 3.0 : 3.6)) { outl[o].push([x, y, dy > 0 ? 1 : 0]); break; } } }
+      if (!o2 || (o2 !== o && q.z - q2.z > 1.2) || (o === 'c' && o2 === 'b' && !'gGHqr'.includes(cloth[y][x]))) { outl[o].push([x, y, 0]); break; } if (o2 === o && q.z - q2.z > (dy > 0 ? 3.0 : 3.6)) { outl[o].push([x, y, dy > 0 ? 1 : 0]); break; } } }
   for (const o of 'bhc') for (const [x, y, soft] of outl[o]) grids[o][y][x] = soft && /[0-4]/.test(grids[o][y][x]) ? '5' : 'k';
   return { base: base.map(r => r.join('')), hair: hair.map(r => r.join('')), cloth: cloth.map(r => r.join('')) };
 }
 
-const V = { F: 0, Q: .68 };
+const V = { F: 0 };
 const RITOCCHI = (() => { try { return require('./ritocchi.cjs'); } catch (e) { return {}; } })();
 function ritocca(rows, list) { if (!list) return rows; const g = rows.map(r => r.split('')); for (const [x, y, ch] of list) g[y][x] = ch; return g.map(r => r.join('')); }
 const HAIR_M = ['corti', 'rasati', 'ricci', 'coda'], HAIR_F = ['lunghi', 'caschetto', 'raccolti', 'cortif'];
 function cuoci(nome) {
-  const P = TESTE[nome], out = { teste: {}, capelli: {}, barbe: {}, abiti: {} };
-  for (const [v, yaw] of Object.entries(V)) {
-    const cx = v === 'Q' ? 31.5 : 30, k = nome + v;
-    const B = layers(bake(P, yaw, null, OUTFIT.uniforme, { cx }));
-    out.teste[k] = ritocca(B.base, RITOCCHI[k]); out.abiti[k + ':uniforme'] = B.cloth;
-    for (const h of P.fem ? HAIR_F : HAIR_M) { let L = layers(bake(P, yaw, HAIR[h], OUTFIT.uniforme, { cx })).hair;
-      out.capelli[k + ':' + h] = L; }
-    if (!P.fem) for (const [b, fn] of Object.entries(BEARD)) { let L = layers(bake(P, yaw, fn, OUTFIT.uniforme, { cx })).hair;
-      if (fn(P).ombra) L = L.map(r => r.replace(/[0-5k]/g, 's')); out.barbe[k + ':' + b] = L; }
-  }
+  const P = TESTE[nome], out = { teste: {}, capelli: {}, barbe: {}, abiti: {} }, k = nome + 'F', cx = 30;
+  const B = layers(bake(P, 0, null, null, { cx }));
+  out.teste[k] = ritocca(B.base, RITOCCHI[k]);
+  for (const h of P.fem ? HAIR_F : HAIR_M) out.capelli[k + ':' + h] = layers(bake(P, 0, HAIR[h], null, { cx })).hair;
+  if (!P.fem) for (const [b, fn] of Object.entries(BEARD)) { let L = layers(bake(P, 0, fn, null, { cx })).hair;
+    if (fn(P).ombra) L = L.map(r => r.replace(/[0-5k]/g, 's')); out.barbe[k + ':' + b] = L; }
+  for (const o of Object.keys(OUTFIT)) out.abiti[k + ':' + o] = layers(bake(P, 0, null, OUTFIT[o], { cx, y0: 40 })).cloth;
   return out;
 }
 if (process.argv[2] === '--testa') { process.stdout.write(JSON.stringify(cuoci(process.argv[3]))); return; }
