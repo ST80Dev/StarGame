@@ -30,7 +30,7 @@ nell'overlay di auto-pausa):
 ```
 
 ## 3. Scelta auto-pausa → `DEFAULT_AUTOPAUSE`
-`js/main.js` `DEFAULT_AUTOPAUSE` (≈ riga 10421). `true` = evento notevole che ferma il tempo,
+`js/app-loop.js` `DEFAULT_AUTOPAUSE`. `true` = evento notevole che ferma il tempo,
 `false` = atmosferico/informativo (decisione #31). Decidi col criterio: *richiede un'azione o
 una decisione del giocatore?* → `true`; *è cronaca di colore?* → `false`.
 ```js
@@ -45,7 +45,7 @@ branch formatta l'HTML e chiama `pushChronicle(html, modifier, category)`:
   pushChronicle(ds + ' — Guerra: <strong>' + escapeHtml(ev.attacker) + '</strong> dichiara guerra a <strong>' +
     escapeHtml(ev.defender) + '</strong>.', 'galaxy', 'galaxy');
 ```
-dove `ds = ORION.time.format(ev.impulso)`. Per i nomi pianeta usa `ev.planet.name` + il tag
+dove `ds = ORION.calendar.format(ev.impulso)`. Per i nomi pianeta usa `ev.planet.name` + il tag
 regione `bodyTagHtml(sysId)` come negli altri branch.
 
 ## 5. Categoria Galassia vs Colonie

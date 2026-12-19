@@ -129,8 +129,8 @@
     const cap = colony.pop.cap || total;
     if (total >= cap) return cap;            // al cap l'accumulo non viene drenato: niente frazione
     const accum = colony.pop.accum || 0;
-    const T = root.ORION && root.ORION.time;
-    const levelCost = (T && T.CFG && typeof T.CFG.POP_LEVEL_COST === 'number') ? T.CFG.POP_LEVEL_COST : 0.6;
+    const CFG = root.ORION && root.ORION.simConfig && root.ORION.simConfig.CFG;
+    const levelCost = (CFG && typeof CFG.POP_LEVEL_COST === 'number') ? CFG.POP_LEVEL_COST : 0.6;
     const unitCost = 1 + levelCost * (total - 1);
     let frac = unitCost > 0 ? accum / unitCost : 0;
     if (frac < 0) frac = 0;

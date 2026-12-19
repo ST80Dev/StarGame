@@ -10,11 +10,9 @@
      - advance(impulsi)            avanza N Impulsi, processa code/produzione
      - advanceToNextEvent()        salta al prossimo evento notevole
      - tick(game)                  un singolo Impulso (esposto per test)
-     - format(absImpulsi, mode)    formatta nel "Calendario del Faro" (#30):
-                                     mode 'full'     → "Ω1·Φ87·Κ6·Ι47"
-                                     mode 'compact'  → "1·87·6·47" (default)
-                                     mode 'duration' → "2Κ·20Ι" (omette zeri di testa)
-     - currentDS(game)             Data Stellare corrente del game (compatta)
+     - nextEventImpulsi(game)      Impulsi fino al prossimo evento notevole
+   (Calendario: ORION.calendar · costanti: ORION.simConfig · ciclo lato app,
+   timer e autosave: ORION.appLoop in js/app-loop.js.)
 
    Struttura (Revisione 2026, passo D1): time.js è l'ORCHESTRATORE. Il tick
    è una pipeline in ordine fisso; i blocchi tematici vivono in moduli
@@ -50,24 +48,8 @@
 (function (root) {
   const ORION = root.ORION = root.ORION || {};
   const CFG = ORION.simConfig.CFG;
-  const CAL = ORION.calendar;
   /* Moduli della pipeline (caricati prima di time.js, vedi src/entry.js). */
   const EC = ORION.colonyEcon, POP = ORION.colonyPop, WAR = ORION.warfare, SIEGE = ORION.siege;
-
-  /* Counter monotono persistente per gli id "umani" delle entità
-     (equipaggi, scafi, ecc.). Vive in `game.idSeq` come delta — lazy
-     init, NESSUN bump di schema. Sostituisce i counter module-level
-     `_assetCounter`/`_expCounter` che, essendo runtime-local, si
-     resettavano a 0 ad ogni reload del save → collisione di ID e
-     duplicati visivi "Equipaggio 1" nel roster. */
-  function nextSeqId(game, prefix) {
-    if (!game.idSeq) game.idSeq = {};
-    const cur = (game.idSeq[prefix] | 0) + 1;
-    game.idSeq[prefix] = cur;
-    return prefix + '-' + cur;
-  }
-  /* Helper esposto: condiviso con expedition.js (vedi root.ORION.time). */
-  function nextCrewId(game) { return nextSeqId(game, 'crew'); }
 
   /* 6d) M08 Fase A — flotte mobili. Itera game.fleets[] facendo avanzare
         gli ordini di movimento (idle/move/explore/patrol/return). NIENTE
@@ -474,34 +456,13 @@
     return advance(game, nextEventImpulsi(game));
   }
 
+  /* Solo l'orchestratore (passo D2a: via gli alias di D1). Costanti in
+     ORION.simConfig, calendario in ORION.calendar, moduli della pipeline in
+     ORION.colonyEcon/colonyPop/warfare/siege, id in ORION.idSeq. */
   ORION.time = {
-    CFG: CFG,
     tick: tick,
     advance: advance,
     advanceToNextEvent: advanceToNextEvent,
-    nextEventImpulsi: nextEventImpulsi,
-    nextSeqId: nextSeqId,
-    nextCrewId: nextCrewId,
-    /* Alias di compatibilità (passo D1): le funzioni vivono ora nei moduli
-       della pipeline; main.js e la UI usano ancora questi nomi (da migrare
-       al passo D2). Stessi riferimenti, nessuna copia. */
-    CLASS_BIAS: ORION.simConfig.CLASS_BIAS,
-    format: CAL.format,
-    currentDS: CAL.currentDS,
-    currentDSHtml: CAL.currentDSHtml,
-    splitFaro: CAL.splitFaro,
-    I_PER_K: CAL.I_PER_K, I_PER_PHI: CAL.I_PER_PHI, I_PER_OMEGA: CAL.I_PER_OMEGA,
-    targetClassWeights: POP.targetClassWeights,
-    colonyMorale: POP.colonyMorale,
-    colonyHousing: POP.colonyHousing,
-    productionFactors: EC.productionFactors,
-    ensureScarcity: EC.ensureScarcity,
-    ensureWaste: EC.ensureWaste,
-    wasteCapacity: EC.wasteCapacity,
-    wasteMalus: EC.wasteMalus,
-    wasteStatus: EC.wasteStatus,
-    completeColonization: EC.completeColonization,
-    evacuateColony: WAR.evacuateColony,
-    ensureWarState: WAR.ensureWarState
+    nextEventImpulsi: nextEventImpulsi
   };
 })(typeof window !== 'undefined' ? window : this);
