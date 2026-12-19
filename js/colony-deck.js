@@ -149,7 +149,7 @@
     _renderTopBar() {
       const body = this.body, colony = this.colony, planet = this.planet;
       const sysId = planet.systemId;
-      const tag = (typeof root.bodyTagHtml === 'function') ? root.bodyTagHtml(sysId) : '';
+      const tag = (ORION.ui && typeof ORION.ui.bodyTagHtml === 'function') ? ORION.ui.bodyTagHtml(sysId) : '';
       const bodyDef = ORION.system.BODY_TYPES[planet.type];
       const typeLabel = bodyDef ? bodyDef.label : planet.type;
 

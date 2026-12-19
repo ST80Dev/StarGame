@@ -18,6 +18,10 @@
 (function (root) {
   'use strict';
 
+  /* Funzioni condivise della shell (main.js) esposte su ORION.ui: con il
+     bundle Vite main.js è un modulo e non le mette più su window. */
+  function UI() { return (root.ORION && root.ORION.ui) || {}; }
+
   function esc(s) {
     s = (s == null) ? '' : String(s);
     return s.replace(/[&<>"']/g, function (c) {
@@ -31,7 +35,7 @@
     return '<span class="' + cls + '" aria-hidden="true">' + svg + '</span>';
   }
   function crewLabel(id) {
-    if (typeof root.crewShortLabel === 'function') return root.crewShortLabel(id);
+    if (typeof UI().crewShortLabel === 'function') return UI().crewShortLabel(id);
     return id || 'Equipaggio';
   }
   function enrichmentFor(xp) {
@@ -82,8 +86,8 @@
       if (!key) return '';
       var c = g.colonies && g.colonies[key];
       if (!c) return key;
-      if (typeof root.planetForColony === 'function') {
-        var p = root.planetForColony(c);
+      if (typeof UI().planetForColony === 'function') {
+        var p = UI().planetForColony(c);
         if (p && p.name) return p.name;
       }
       return 'Colonia ' + key;
@@ -246,7 +250,7 @@
     var cur = getSidebarSort();
     var i = SORT_MODES.indexOf(cur);
     O.crewSidebarSort = SORT_MODES[(i + 1) % SORT_MODES.length];
-    if (typeof root.saveUiPrefs === 'function') root.saveUiPrefs();
+    if (typeof UI().saveUiPrefs === 'function') UI().saveUiPrefs();
   }
   function STATUS_ORDER(s) {
     return s === 'rest' ? 0 : s === 'fleet' ? 1 : s === 'transit' ? 2 : 3;
@@ -342,12 +346,12 @@
     if (sortBtn) sortBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       cycleSidebarSort();
-      if (typeof root.renderLeftPanel === 'function') root.renderLeftPanel();
+      if (typeof UI().renderLeftPanel === 'function') UI().renderLeftPanel();
     });
     var openBtn = host.querySelector('[data-crew-open]');
     if (openBtn) openBtn.addEventListener('click', function (e) {
       e.stopPropagation();
-      if (typeof root.navigateView === 'function') root.navigateView('crews');
+      if (typeof UI().navigateView === 'function') UI().navigateView('crews');
     });
     host.querySelectorAll('[data-crew-focus]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -367,9 +371,9 @@
     if (status === 'rest' && ds.colony) {
       var parts = String(ds.colony).split(':');
       var rsid = Number(parts[0]); var bk = parts[1];
-      if (typeof root.navigateView === 'function') root.navigateView('planet');
-      if (O.openSystemId !== rsid && typeof root.openSystem === 'function') root.openSystem(rsid);
-      if (typeof root.openPlanet === 'function') root.openPlanet(rsid, bk);
+      if (typeof UI().navigateView === 'function') UI().navigateView('planet');
+      if (O.openSystemId !== rsid && typeof UI().openSystem === 'function') UI().openSystem(rsid);
+      if (typeof UI().openPlanet === 'function') UI().openPlanet(rsid, bk);
       return;
     }
     /* su flotta: stessa logica di roster-fleet */
@@ -378,10 +382,10 @@
     if (sid >= 0 && O.game && O.game.state) O.game.state.selectedId = sid;
     var inInterstellar = !!(loc && loc.status === 'in-transit' && !loc.intra);
     if (inInterstellar) {
-      if (typeof root.navigateView === 'function') root.navigateView('group');
+      if (typeof UI().navigateView === 'function') UI().navigateView('group');
       if (sid >= 0 && O.map && O.map.focusSystemCentered) O.map.focusSystemCentered(sid);
     } else {
-      if (typeof root.navigateView === 'function') root.navigateView('system');
+      if (typeof UI().navigateView === 'function') UI().navigateView('system');
     }
   }
 
@@ -403,7 +407,7 @@
     return O.crewCentralPrefs;
   }
   function persistPrefs() {
-    if (typeof root.saveUiPrefs === 'function') root.saveUiPrefs();
+    if (typeof UI().saveUiPrefs === 'function') UI().saveUiPrefs();
   }
 
   function renderCentral(stage) {

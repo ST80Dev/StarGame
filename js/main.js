@@ -15,6 +15,16 @@ const ORION = window.ORION || (window.ORION = {});
 
 ORION.version = '0.6.6';
 
+/* Funzioni della shell che altri moduli UI devono poter chiamare.
+   Con il bundle Vite main.js è un modulo ES: le sue funzioni non sono più
+   globali di window, quindi gli altri moduli le raggiungono solo da qui
+   (ORION.ui.*). Le dichiarazioni di funzione sono sollevate: l'assegnazione
+   può stare in cima al file. */
+ORION.ui = Object.assign(ORION.ui || {}, {
+  navigateView, renderLeftPanel, openSystem, openPlanet, saveUiPrefs,
+  planetForColony, crewShortLabel, bodyTagHtml,
+});
+
 /* Etichette provvisorie del viewport per le viste non ancora implementate. */
 ORION.viewLabels = {
   research:  { caption: 'VISTA RICERCA',    hint: 'Pool d’impero + albero tecnologico (M13).' },
@@ -9674,6 +9684,16 @@ function ensureFleetOverlayHost(cls) {
     host.setAttribute('role', 'dialog');
     host.setAttribute('aria-modal', 'true');
     document.body.appendChild(host);
+    /* Esc chiude come il clic sullo scrim (UI_GUIDE: X, Esc e scrim). Ogni
+       overlay che usa questo host imposta host.onclick con la propria
+       chiusura (ridisegno della vista compreso): Esc la riusa. Se un dialog
+       sopra (confirm) ha già consumato il tasto, non fa nulla. */
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || e.defaultPrevented || host.hidden || !host.firstChild) return;
+      e.preventDefault();
+      if (typeof host.onclick === 'function') host.onclick({ target: host });
+      else closeFleetOverlay();
+    });
   }
   host.className = cls;
   return host;
@@ -17704,7 +17724,7 @@ function initSaveControls() {
   const modal = document.querySelector('[data-bind="save-modal"]');
   if (!modal) return;
   modal.addEventListener('click', function (e) {
-    if (e.target === modal || e.target.matches('[data-action="save-close"]')) {
+    if (e.target === modal || e.target.closest('[data-action="save-close"]')) {
       closeSaveModal();
     }
   });

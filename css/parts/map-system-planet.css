@@ -431,6 +431,19 @@
   .crumb--body { font-size: var(--fs-base); }
   .breadcrumb__type { display: none; }
 }
+/* Colonna centrale stretta (es. 1024×768 con le due plance aperte): i due
+   blocchi non si comprimono uno sull'altro (la striscia scorre in
+   orizzontale), il tipo del corpo sparisce e, sotto i 480px, sparisce anche
+   il blocco info: tipo e fase restano nella plancia Colonia a destra. */
+.breadcrumb__crumbs,
+.breadcrumb__info { flex-shrink: 0; }
+@container crumbs (max-width: 760px) {
+  .crumb--body { font-size: var(--fs-base); }
+  .breadcrumb__type { display: none; }
+}
+@container crumbs (max-width: 480px) {
+  .breadcrumb__info { display: none; }
+}
 
 /* =====================================================================
    M03 — Vista interna del sistema stellare

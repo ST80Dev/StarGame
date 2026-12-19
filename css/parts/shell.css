@@ -309,10 +309,13 @@
   white-space: nowrap;
   overflow-x: auto;
   overflow-y: hidden;
+  /* Contenitore per le container query: il contenuto si adatta alla
+     larghezza reale della colonna centrale, non a quella della finestra. */
+  container: crumbs / inline-size;
 }
 .viewport__crumbs::-webkit-scrollbar { height: 0; }
 /* Lo stage parte SOTTO la striscia. */
-.viewport__stage { position: absolute; inset: 28px 0 0 0; display: grid; place-items: center; }
+.viewport__stage { position: absolute; inset: 28px 0 0 0; display: grid; place-items: center; container: stage / inline-size; }
 .viewport__placeholder { text-align: center; color: var(--c-text-faint); user-select: none; }
 .viewport__glyph {
   display: block;
