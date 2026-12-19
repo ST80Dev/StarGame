@@ -529,7 +529,7 @@
           colony.crews = colony.crews || { explorer: [] };
           if (!Array.isArray(colony.crews.explorer)) colony.crews.explorer = [];
           colony.crews.explorer.push({
-            id: ORION.time.nextCrewId(game),
+            id: ORION.idSeq.nextCrewId(game),
             xp: 0
           });
           events.push({

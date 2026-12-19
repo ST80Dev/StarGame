@@ -231,7 +231,7 @@
   }
 
   function buildMission(game, type, rng, now) {
-    const id = (ORION.time && ORION.time.nextSeqId) ? ORION.time.nextSeqId(game, 'mission') : ('mission-' + now);
+    const id = ORION.idSeq.next(game, 'mission');
     const base = {
       id: id, type: type, status: 'offered',
       offeredAt: now, expiresAt: now + CFG.OFFER_TTL,
@@ -559,7 +559,7 @@
     if (!pay.ok) return { ok: false, reason: pay.reason || 'Crediti insufficienti' };
     const now = game.timeImpulsi || 0;
     if (!Array.isArray(game.contracts)) game.contracts = [];
-    const id = (ORION.time && ORION.time.nextSeqId) ? ORION.time.nextSeqId(game, 'contract') : ('contract-' + now);
+    const id = ORION.idSeq.next(game, 'contract');
     const nest = nestAt(game, sysId);
     game.contracts.push({
       id: id, kind: 'hunt', targetSysId: sysId,
@@ -612,7 +612,7 @@
     if (!Array.isArray(game.incursions)) game.incursions = [];
     if (game.incursions.some(function (x) { return x.targetSysId === sysId; })) return false;
     const now = game.timeImpulsi || 0;
-    const id = (ORION.time && ORION.time.nextSeqId) ? ORION.time.nextSeqId(game, 'inc') : ('inc-crisis-' + now);
+    const id = ORION.idSeq.next(game, 'inc');
     game.incursions.push({
       id: id, kind: 'pirate', fromSysId: sysId, targetSysId: sysId,
       targetColonyKey: null, targetStationId: null,
@@ -666,7 +666,7 @@
   function makeCrisis(game, scope, sev) {
     const tpl = (scope === 'survivor') ? survivorCrisis(sev) : galacticCrisis(sev);
     const now = game.timeImpulsi || 0;
-    const id = (ORION.time && ORION.time.nextSeqId) ? ORION.time.nextSeqId(game, 'crisis') : ('crisis-' + now);
+    const id = ORION.idSeq.next(game, 'crisis');
     return {
       id: id, scope: scope, sev: sev, title: tpl.title, body: tpl.body,
       choices: tpl.choices, defaultId: tpl.defaultId,

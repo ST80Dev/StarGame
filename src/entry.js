@@ -5,6 +5,7 @@
 import '../js/icons.js';
 import '../js/rng.js';
 import '../js/utils.js';
+import '../js/id-seq.js';
 import '../js/sim-config.js';
 import '../js/calendar.js';
 import '../js/stock.js';
@@ -58,6 +59,7 @@ import '../js/colony-econ.js';
 import '../js/warfare.js';
 import '../js/siege.js';
 import '../js/time.js';
+import '../js/app-loop.js';
 import '../js/cloud.js';
 import '../js/journal.js';
 import '../js/save.js';

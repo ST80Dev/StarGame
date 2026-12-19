@@ -24,7 +24,7 @@
    `supply` è il serbatoio unico: serve da DEPOSITO, da carburante per
    RIFORNIRE le flotte (#69) e da costo di esercizio (UPKEEP che drena).
 
-   Determinismo (#5): zero RNG (ID da game.idSeq via ORION.time.nextSeqId).
+   Determinismo (#5): zero RNG (ID da game.idSeq via ORION.idSeq.next).
    Recovery-friendly (#22): nessun fail-state — l'isolamento degrada, non
    distrugge; la perdita in battaglia lascia ricostruire.
    Schema save 28.
@@ -259,7 +259,7 @@
   }
 
   function nextId(game) {
-    if (ORION.time && ORION.time.nextSeqId) return 'station-' + ORION.time.nextSeqId(game, 'station');
+    return 'station-' + ORION.idSeq.next(game, 'station');
     if (!game.idSeq) game.idSeq = {};
     game.idSeq.station = (game.idSeq.station | 0) + 1;
     return 'station-' + game.idSeq.station;
@@ -505,11 +505,7 @@
     return fl;
   }
   function nextCrewIdFor(game) {
-    var T = ORION.time;
-    if (T && T.nextCrewId) return T.nextCrewId(game);
-    if (!game.idSeq) game.idSeq = {};
-    game.idSeq.crew = (game.idSeq.crew | 0) + 1;
-    return 'crew-' + game.idSeq.crew;
+    return ORION.idSeq.nextCrewId(game);
   }
   /* Avanza le build attive (una per slip): consumo metallo "a goccia"
      (metCost/total per Ι); se la riserva è a secco la build si pausa. A

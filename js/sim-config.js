@@ -1,7 +1,7 @@
 /* =====================================================================
    ORION EMPIRES — sim-config.js
    Costanti di bilanciamento della simulazione (ex time.CFG) + bias di classe
-   (CLASS_BIAS). Un solo oggetto condiviso: ORION.time.CFG è lo stesso riferimento.
+   (CLASS_BIAS), esposte come ORION.simConfig.CFG / ORION.simConfig.CLASS_BIAS.
 
    Estratto da time.js (Revisione 2026, passo D1): codice spostato senza
    cambi di logica (golden replay invariato).

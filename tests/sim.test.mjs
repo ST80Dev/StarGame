@@ -106,7 +106,7 @@ describe('comandi (livello comandi, Revisione 2026)', () => {
     home.ships.coloniale = 1;
     const fleet = O.fleet.createFleet(game, key, null).fleet;
     expect(O.fleet.assignShips(game, fleet, key, 'coloniale', 1).ok).toBe(true);
-    for (let i = 0; i < 4; i++) home.crews.explorer.push({ id: O.time.nextCrewId(game), xp: 1 });
+    for (let i = 0; i < 4; i++) home.crews.explorer.push({ id: O.idSeq.nextCrewId(game), xp: 1 });
     expect(O.fleet.assignCrew(game, fleet, key, 4).ok).toBe(true);
     /* Bersaglio: un altro corpo del sistema natale. */
     const sys = O.system.generate(game.galaxy, game.galaxy.homeId);
@@ -450,5 +450,47 @@ describe('funzioni della shell condivise: solo via ORION.ui', () => {
     }
     expect([...used].filter((n) => !exposed.has(n))).toEqual([]);
     for (const n of exposed) expect(main).toMatch(new RegExp('^function ' + n + '\\b', 'm'));
+  });
+});
+
+describe('ciclo di gioco lato app (passo D2a)', () => {
+  it('ORION.time espone solo l\'orchestratore e nessun file usa gli alias rimossi', () => {
+    const fs = require('fs'), path = require('path');
+    const root = path.join(path.dirname(require.resolve('./harness.cjs')), '..');
+    const KEEP = ['tick', 'advance', 'advanceToNextEvent', 'nextEventImpulsi'];
+    const { ORION } = load();
+    expect(Object.keys(ORION.time).sort()).toEqual([...KEEP].sort());
+    /* Qualunque `<x>.time.<nome>` (ORION.time, O.time, root.ORION.time) con
+       un nome fuori dall'orchestratore è un alias del passo D1 rimasto. */
+    const re = /\b(?:ORION|O)\.time\.(\w+)/g;
+    const bad = [];
+    const scan = (dir) => {
+      for (const f of fs.readdirSync(path.join(root, dir))) {
+        if (!/\.(js|cjs|mjs)$/.test(f)) continue;
+        const src = fs.readFileSync(path.join(root, dir, f), 'utf8');
+        for (const m of src.matchAll(re)) if (!KEEP.includes(m[1])) bad.push(dir + '/' + f + ' ' + m[1]);
+      }
+    };
+    ['js', 'src', 'tests', 'tests/golden', 'tests/legacy', 'scripts'].forEach(scan);
+    expect(bad).toEqual([]);
+  });
+
+  it('autosave: un avanzamento = una scrittura, e il save è all\'ultimo Impulso', () => {
+    const ctx = load({ main: true });
+    const O = ctx.ORION;
+    O.newgame.create('d2a-autosave', {});
+    const before = O.appLoop.stats.autosaveWrites;
+    const N = 12;
+    for (let i = 0; i < N; i++) O.appLoop.runAdvance(1);
+    expect(O.appLoop.stats.autosaveWrites - before).toBe(N);
+    const store = JSON.parse(ctx.localStorage.getItem('orion.saves.v4'));
+    expect(store.autosave.payload.timeImpulsi).toBe(O.game.timeImpulsi);
+    expect(O.game.timeImpulsi).toBe(N);
+    /* "Prossimo evento": un solo avanzamento di più Impulsi = una scrittura. */
+    const w = O.appLoop.stats.autosaveWrites;
+    O.appLoop.runAdvance(null);
+    expect(O.appLoop.stats.autosaveWrites - w).toBe(1);
+    expect(JSON.parse(ctx.localStorage.getItem('orion.saves.v4')).autosave.payload.timeImpulsi)
+      .toBe(O.game.timeImpulsi);
   });
 });

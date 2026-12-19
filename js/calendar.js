@@ -1,7 +1,7 @@
 /* =====================================================================
    ORION EMPIRES — calendar.js
    Calendario del Faro (#30): Impulso/Κ/Φ/Ω, formattazione delle Date Stellari.
-   ORION.time.format/currentDS/… restano alias per i chiamanti UI.
+   ORION.calendar: format, currentDS, currentDSHtml, splitFaro, I_PER_*.
 
    Estratto da time.js (Revisione 2026, passo D1): codice spostato senza
    cambi di logica (golden replay invariato).

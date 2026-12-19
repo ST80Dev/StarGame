@@ -32,7 +32,7 @@
 | 8061-8968 | Guerra/assedi: `siegeTributeCost`, `handleSiegeTribute` muta `truceUntil` | UI + logica |
 | 10355-10750 | Helper flotta + `maybeAutoRenameFleet` (muta `fleet.name`) | UI + logica |
 | 10751-12432 | Dettaglio flotta (~1.680 righe in un pannello) | UI |
-| 13028-13857 | Loop di gioco, autopausa, `runAdvance` | app loop |
+| 13028-13857 | Loop di gioco, autopausa, `runAdvance` | app loop (✅ D2a: `js/app-loop.js`) |
 | 13858-14731 | `chronicleEvent`: evento → HTML (~870 righe) | presentazione |
 | 18557-19083 | Save/cloud modal, `migrateLegacyCrewIds`, `enterGame` | I/O + migrazione |
 | 19549-19732 | Navigazione mobile (eliminabile) + boot | UI |
@@ -225,6 +225,26 @@ Passo D1 — semplificazione della simulazione (2026-12-15, PR su `claude/d1-sim
   Benchmark (stessa macchina, 3 coppie alternate, 30.000 tick): media 0,23–0,39 → 0,23–0,37 ms, p99 1,08–1,70 →
   0,97–1,65 ms: nessun peggioramento (differenza nel rumore). Righe JS: +258 nette (9 file nuovi con intestazione;
   il guadagno è di struttura, non di volume).
+
+Passo D2a — ciclo di gioco fuori da main.js (2026-12-19, PR su `claude/d2a-ciclo-di-gioco`):
+- `js/app-loop.js` (`ORION.appLoop`): timer e 7 velocità, preferenze del timer, `runAdvance`, `manualAdvance`,
+  `playTick`, auto-pausa (`DEFAULT_AUTOPAUSE`, `shouldAutoPause`), interpolazione della data, invalidazioni dopo il
+  tick. Codice spostato senza cambi di logica; le funzioni della shell che servono passano da `ORION.ui.*`.
+  In main.js restano l'aggancio dei controlli (`initTimeControls`), il loro disegno e l'overlay d'auto-pausa.
+  main.js 18.754 → 18.286 righe.
+- Alias `ORION.time.*` di D1 tolti: i chiamanti usano `ORION.calendar`, `ORION.simConfig.CFG`, `ORION.colonyPop`,
+  `ORION.colonyEcon`, `ORION.warfare`. Su `ORION.time` restano solo `tick`, `advance`, `advanceToNextEvent`,
+  `nextEventImpulsi`. `nextSeqId/nextCrewId` (contatore id in `game.idSeq`) spostati in `js/id-seq.js`
+  (`ORION.idSeq.next/nextCrewId`): non sono dell'orchestratore. Un test vieta il ritorno degli alias.
+- Autosave: c'era già un solo punto dopo il tick (`persistGame` in fondo a `runAdvance`); gli altri `persistGame`
+  seguono azioni del giocatore senza tick e restano. Ora il punto unico è `autosaveAfterAdvance` in app-loop.js,
+  con un contatore di scritture (`ORION.appLoop.stats`) verificato da un test.
+- Misure (Chromium headless, partita a 230 Ι, 5 slot pieni, store 148 KB): `save.autosave` mediana 1,2 ms (max
+  2,7 ms); `runAdvance(1)` mediana 10,3 ms, quindi l'autosave pesa ~12% di un avanzamento. A 32× il timer fa ~1 Ι/s
+  (intervallo `max(100 ms, 30 s/32)`): 6 s di gioco = 6 Impulsi = 6 scritture. Nessun raggruppamento: costo
+  trascurabile e un reload, anche a timer acceso, riprende dall'ultimo Impulso (verificato).
+- Preesistente, non toccato: il push cloud (`cloud.schedulePush`, debounce 5 s) a 8× o più viene rimandato a ogni
+  Impulso e parte solo dopo la pausa.
 
 Fix vista sistema (2026-12-15): hit-test con priorità all'oggetto puntiforme più vicino (pianeti, lune, marker
 anomalia) sulle cinture; anomalie selezionabili (scheda info). Anomalie riposizionate a valle in `system.js` lontano da
