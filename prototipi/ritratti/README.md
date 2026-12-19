@@ -36,8 +36,13 @@ Teste **disegnate intere** pixel per pixel a 60×72, con luci, ombre e lineament
 - Cottura: `node prototipi/ritratti/teste/scolpisci.cjs` (tutte, 4 processi, ~5 min) oppure `… scolpisci.cjs m4,f4`.
 - Teste: `m1`..`m6`, `f1`..`f6` (equilibrato, lungo e magro, largo, anziano con rughe, giovane, naso aquilino; equilibrata, viso a cuore, tonda, matura, lunga, decisa). Ognuna ha occhi (`eyeX`, `eyeY`, `eyeR`, `tilt`: positivo abbassa l'angolo esterno), sopracciglia (`browTh`, `browArch`, `browTilt`), bocca (`lipW`, `mouthY`).
 - Capelli: uomo `corti`, `rasati`, `ricci`, `coda` (o calvo); donna `lunghi`, `caschetto`, `raccolti`, `cortif`. Barbe: `piena`, `corta` (ombra sulla pelle), `baffi`, `pizzetto`.
-- Abiti (cotti su ogni testa): `uniforme`, `revers`, `parata`, `tuta`, `maglia`, `tunica`, `abito`, `armatura`, `corte`, `giacca`. Caratteri dello strato abito: `0`-`5` stoffa principale, `a`-`f` seconda stoffa, `u v w` terza (cravatta, cinghie, sciarpa), `g G H` metallo, `q r` mostrine o gemme, `k` contorno. Colori in `T_ABITI` di `teste.js`.
+- Abiti (cotti su ogni testa, 21): `uniforme`, `revers`, `parata`, `alto`, `comando`, `diagonale`, `navale`, `campo`, `tuta`, `bomber`, `lavoro`, `maglia`, `camicia`, `tunica`, `veste`, `abito`, `sera`, `armatura`, `corte`, `cappotto`, `giacca`. Tunica e veste con colletto a fascia incrociata (lo scollo a V è stato scartato).
+- Accessori (strato `accessori`): `auricolare`, `visore`, `impianto`, `cicatrice`.
+- Volti: nasi (`alaX`, `alaR`, `upturn`, `bridgeY`, `tipR`, `hump`), bocche (`lipW`, `lipU`, `lipL`, `crook` = bocca storta), orecchie (`earS`, `earOut`, `earY`). Labbra a due toni (`c d` superiore, `a b` inferiore).
+- Espressioni: `t_espressione(base, 'sorriso'|'serio')` in `teste.js` sposta gli angoli della bocca sui pixel della base (nessuna base in più da cuocere).
+- Nella votazione dei sottocampioni i dettagli sottili (`x`, `g`, `q`, `r`, `T`) hanno la precedenza, altrimenti cuciture e tasche sparirebbero. Caratteri dello strato abito: `0`-`5` stoffa principale, `a`-`f` seconda stoffa, `u v w` terza (cravatta, cinghie, sciarpa), `g G H` metallo, `q r` mostrine o gemme, `k` contorno. Colori in `T_ABITI` di `teste.js`.
 - `teste/teste.js`: ricolorazione e composizione; `ritratto(seed, { sesso, abito })` è il generatore deterministico (nessun `Math.random`).
+- `teste/espressioni.html`, `teste/volti.html`, `teste/abitiz.html`: controlli ingranditi.
 - `teste/galleria.html`: `?m=gen&n=24&s=<seed>` ritratti generati; `?m=abiti&k=m1&v=0` tutti gli abiti su una testa. `teste/fronti.html` ed `esporta2.cjs` per le anteprime PNG (`teste/anteprime/`).
 - Decisioni dell'utente: niente vista di tre quarti (a 60×72 rende male); mascelle ammorbidite; attaccature dei capelli alte (fronte scoperta). Scartato il "tre quarti asciutto".
 - Aperto: inquadratura. Il busto occupa le ultime ~17 righe; rimpicciolire la testa del 10% darebbe più spazio agli abiti.

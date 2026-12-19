@@ -1,0 +1,7 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Volti</title>
+<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(4,240px);gap:6px}canvas{width:240px;height:288px;image-rendering:pixelated;display:block}</style></head>
+<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, q = new URLSearchParams(location.search), g = document.getElementById('g');
+for (const k of (q.get('k') || 'm1,m3,m5,f2').split(',')) { const kv = k + 'F';
+  g.append(testa(B.teste[kv], { pelle: T_PELLE[+(q.get('p') || 2)], iride: T_IRIDE[0], fem: k[0] === 'f', capelli: T_CAPELLI[2] }, [{ rows: B.abiti[kv + ':' + (q.get('a') || 'alto')], pal: t_abitoDa(q.get('a') || 'alto', 0) }])); }
+</script></body></html>

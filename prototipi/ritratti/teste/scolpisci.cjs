@@ -22,7 +22,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // ---------- teste (unità = pixel; y verso il basso; z verso chi guarda) ----------
 // occhi e bocca per testa: distanza, altezza, grandezza, inclinazione del taglio; altezza della bocca
 const eyeOf = P => { const r = P.eyeR ?? 3; return { x: P.eyeX ?? 5.5, y: P.eyeY ?? .2, z: 10.4 - (r - 3) * .6, r, tilt: P.tilt ?? .03 }; };
-const HEAD_DEF = { cheekY: 3.6, cheekS: 1, hump: 0, lipW: 1, age: 0 };
+const mouthCurve = (P, ax, x = 0) => 13.15 + (P.mouthY || 0) - (P.smile || 0) * .12 * ax * ax - (P.crook || 0) * .09 * x * Math.abs(x) * .35;
+const HEAD_DEF = { smile: 0, cheekY: 3.6, cheekS: 1, hump: 0, lipW: 1, age: 0 };
 function headSDF(P) {
   P = Object.assign({}, HEAD_DEF, P);
   const EYE = eyeOf(P), mY = P.mouthY || 0;
@@ -32,18 +33,18 @@ function headSDF(P) {
     d = smin(d, ell(p, [0, 4.5, 2.6], [P.faceW, 12.4, 11.3]), 6);               // massa del viso
     d = smin(d, ell(q, [P.jawX, 12.6, .5], [P.jawR, 6.0, 7.6]), 9);              // mandibola
     d = smin(d, sph(p, [0, P.chinY, 8.4], P.chinR), 7.5);                        // mento
-    d = smin(d, ell(q, [7.4, P.cheekY, 8.6], [4 * P.cheekS, 2.8 * P.cheekS, 3.2 * P.cheekS]), 4.5);                  // zigomi
-    d = smin(d, ell(q, [5.2, 9.6, 10.4], [3.2, 3.4, 2.6]), 2.4);               // guance accanto al naso (piega naso-labiale)
+    d = smin(d, ell(q, [7.4, P.cheekY - Math.max(0, P.smile) * .7, 8.6 + Math.max(0, P.smile) * .4], [4 * P.cheekS, 2.8 * P.cheekS, 3.2 * P.cheekS]), 4.5);                  // zigomi
+    d = smin(d, ell(q, [5.2 + Math.max(0, P.smile) * .5, 9.6 - Math.max(0, P.smile) * .4, 10.4 + Math.max(0, P.smile) * .5], [3.2, 3.4, 2.6]), 2.4);               // guance accanto al naso (piega naso-labiale)
     d = smin(d, cap(q, [2.2, -3.4, 11.6], [9.4, -3.6, 8.8], P.brow), 3);       // arcata sopracciliare
     d = smax(d, -sph(q, [EYE.x, EYE.y, 13.9], 3.7), 2.2);                      // orbite
-    d = smin(d, cap(p, [0, -1.6, 13.4], [0, P.noseY - .9, 18.4 + P.noseZ], P.noseW), 1.8); // dorso del naso
+    d = smin(d, cap(p, [0, -1.6 + (P.bridgeY || 0), 13.4], [0, P.noseY - .9, 18.4 + P.noseZ - (P.upturn || 0) * .6], P.noseW), 1.8); // dorso del naso
     d = smin(d, sph(p, [0, P.noseY, 17.8 + P.noseZ], P.tipR), 1.3);
     if (P.hump) d = smin(d, sph(p, [0, 3.2, 15.6 + P.noseZ * .6], 1.5 + .25 * P.hump), 1.2);     // gobba del naso            // punta
-    d = smin(d, sph(q, [2.4, P.noseY + .9, 14.6 + P.noseZ * .5], 1.75), 1.3);    // ali del naso
-    d = smin(d, ell(pm, [0, 12.2, 12.4], [4.4 * P.lipW, 1.35 + P.lipU, 2.2]), 1.5);     // labbro sup.
-    d = smin(d, ell(pm, [0, 14.3, 11.6], [3.9 * P.lipW, 1.45 + P.lipL, 2.3]), 1.5);     // labbro inf.
-    d = smax(d, -cap(qm, [0, 13.2, 14.5], [4.5, 13, 11.3], .36), .55);            // rima della bocca
-    d = smin(d, ell(q, [P.earX, 2.6, -1.4], [2.1, 4.5, 3.1]), 1.2);            // orecchie
+    d = smin(d, sph(q, [P.alaX ?? 2.4, P.noseY + .9 - (P.upturn || 0) * .4, 14.6 + P.noseZ * .5], P.alaR ?? 1.75), 1.3);    // ali del naso
+    d = smin(d, ell(pm, [0, 12.2, 12.4], [4.4 * P.lipW, 1.6 + P.lipU, 2.4]), 1.5);     // labbro sup.
+    d = smin(d, ell(pm, [0, 14.3, 11.6], [3.9 * P.lipW, 1.85 + P.lipL, 2.5]), 1.5);     // labbro inf.
+    d = smax(d, -Math.max(Math.abs(p[1] - mouthCurve(P, ax, p[0])) - .36, ax - 4.5 * P.lipW * (1 + Math.max(0, P.smile) * .12), 11 - p[2]), .55); // rima della bocca
+    d = smin(d, ell(q, [P.earX + (P.earOut || 0) * 1.1, 2.6 + (P.earY || 0), -1.4], [2.1 * (P.earS || 1) * (1 + (P.earOut || 0) * .15), 4.5 * (P.earS || 1), 3.1 * (P.earS || 1)]), 1.2);            // orecchie
     d = smin(d, cap(p, [0, 16, -2.2], [0, 34, -3.2], P.neck), 2.6);              // collo
     const ec = [EYE.x, EYE.y, EYE.z];
     const lidU = smax(sph(q, ec, EYE.r + .35), (p[1] - ec[1]) - (P.lidU + EYE.tilt * (ax - ec[0])), .45);
@@ -52,7 +53,7 @@ function headSDF(P) {
   };
 }
 const eyeSDFof = P => { const E = eyeOf(P); return p => sph([Math.abs(p[0]), p[1], p[2]], [E.x, E.y, E.z], E.r); };
-const lipSDF = (p, mY = 0) => { p = [p[0], p[1] - mY, p[2]]; return Math.min(ell(p, [0, 12.2, 12.4], [4.6, 1.8, 2.5]), ell(p, [0, 14.3, 11.6], [4.1, 2, 2.6])); };
+const lipSDF = (p, mY = 0) => { p = [p[0], p[1] - mY, p[2]]; return Math.min(ell(p, [0, 12.1, 12.4], [4.7, 2.1, 2.7]), ell(p, [0, 14.4, 11.6], [4.2, 2.4, 2.8])); };
 
 const UOMO = { fem: 0, skW: 14.4, faceW: 12.2, jawX: 5.2, jawR: 6.2, chinY: 17.4, chinR: 4.6, brow: 2.0, noseY: 8.6, noseZ: 0, noseW: 1.65, tipR: 2.2,
   lipU: 0, lipL: 0, earX: 14, neck: 7.4, lidU: -1.65, lidL: 1.5 };
@@ -62,17 +63,17 @@ const m = o => Object.assign({}, UOMO, o), f = o => Object.assign({}, DONNA, o);
 // 6 teste maschili e 6 femminili: forme del viso, nasi, labbra, età
 const TESTE = {
   m1: m({}),                                                                                                   // equilibrato
-  m2: m({ lipW: .9, browTh: .8, browArch: .3, eyeX: 5.3, eyeY: -.3, eyeR: 2.9, tilt: .06, mouthY: .8, faceW: 11.6, jawX: 4.8, jawR: 5.6, chinY: 18.4, chinR: 4.4, noseY: 9.2, noseZ: .6, tipR: 2.0, cheekY: 3.2, lidU: -1.5 }), // lungo e magro
-  m3: m({ lipW: 1.12, browTh: 1.25, browArch: .1, eyeX: 6.1, eyeR: 2.7, lidU: -1.4, mouthY: -.2, skW: 15, faceW: 12.9, jawX: 6, jawR: 6.8, chinY: 17.2, chinR: 5, noseW: 1.9, tipR: 2.6, neck: 8.4, brow: 2.4, lipU: .15, lipL: .2, earX: 14.5 }), // largo
-  m4: m({ browTilt: .3, lipW: .95, eyeX: 5.6, eyeR: 2.9, tilt: .16, age: 1, noseY: 9, tipR: 2.4, lidU: -1.35, lipU: -.15, lipL: -.1, cheekY: 4.2 }),                      // anziano
-  m5: m({ browArch: 1.6, lipW: .95, eyeX: 5.4, eyeY: .5, eyeR: 3.25, mouthY: -.3, faceW: 12.4, jawX: 4.8, chinY: 16.9, chinR: 4.4, noseZ: -.5, tipR: 2.0, noseW: 1.5, brow: 1.7, lipL: .25, lidU: -1.8 }), // giovane
-  m6: m({ browTilt: -.5, browTh: 1.1, lipW: .88, eyeX: 5.0, eyeR: 2.9, tilt: -.07, hump: 1, noseZ: .8, noseY: 9.0, cheekS: 1.2, cheekY: 3, faceW: 11.9, lidU: -1.4, brow: 2.3 }),        // naso aquilino, zigomi alti
+  m2: m({ earOut: 1, earS: 1.05, alaX: 2.0, alaR: 1.5, bridgeY: -.5, lipU: -.25, lipL: -.2, lipW: .8, browTh: .8, browArch: .3, eyeX: 5.3, eyeY: -.3, eyeR: 2.9, tilt: .06, mouthY: .8, faceW: 11.6, jawX: 4.8, jawR: 5.6, chinY: 18.4, chinR: 4.4, noseY: 9.2, noseZ: .6, tipR: 2.0, cheekY: 3.2, lidU: -1.5 }), // lungo e magro
+  m3: m({ earS: 1.2, earY: .4, alaX: 3.0, alaR: 2.15, lipU: .3, lipL: .4, lipW: 1.2, browTh: 1.25, browArch: .1, eyeX: 6.1, eyeR: 2.7, lidU: -1.4, mouthY: -.2, skW: 15, faceW: 12.9, jawX: 6, jawR: 6.8, chinY: 17.2, chinR: 5, noseW: 1.95, tipR: 2.6, noseZ: -.4, neck: 8.4, brow: 2.4, earX: 14.5 }), // largo
+  m4: m({ crook: .6, earS: 1.15, earY: .6, alaR: 1.95, browTilt: .3, lipW: .95, eyeX: 5.6, eyeR: 2.9, tilt: .16, age: 1, noseY: 9.2, tipR: 2.8, lidU: -1.35, lipU: -.15, lipL: -.1, cheekY: 4.2 }),                      // anziano
+  m5: m({ earS: .85, earY: -.3, upturn: 1, alaX: 2.3, lipU: .25, lipL: .35, noseY: 7.7, browArch: 1.6, lipW: .95, eyeX: 5.4, eyeY: .5, eyeR: 3.25, mouthY: -.3, faceW: 12.4, jawX: 4.8, chinY: 16.9, chinR: 4.4, noseZ: -.6, tipR: 1.85, noseW: 1.5, brow: 1.7, lidU: -1.8 }), // giovane
+  m6: m({ crook: -.5, earOut: .5, alaX: 2.05, alaR: 1.55, lipU: -.15, lipL: .1, browTilt: -.5, browTh: 1.1, lipW: .84, eyeX: 5.0, eyeR: 2.9, tilt: -.07, hump: 1, noseZ: .8, noseY: 9.0, cheekS: 1.2, cheekY: 3, faceW: 11.9, lidU: -1.4, brow: 2.3 }),        // naso aquilino, zigomi alti
   f1: f({}),                                                                                                   // equilibrata
-  f2: f({ browArch: 1.5, lipW: .9, eyeX: 5.7, eyeR: 3.15, tilt: -.06, jawX: 3.8, jawR: 5, chinR: 3.5, chinY: 16.6, cheekY: 3.0, cheekS: 1.15, faceW: 11.6 }),                // viso a cuore
-  f3: f({ lipW: 1.08, eyeX: 5.9, eyeY: .5, eyeR: 3.1, mouthY: -.4, faceW: 12, jawX: 4.6, chinY: 16, chinR: 4.2, noseZ: -1, tipR: 1.8, lipU: .4, lipL: .6 }),             // tonda
-  f4: f({ browTh: .8, browTilt: .2, tilt: .13, age: 1, lipU: .1, lipL: .3, lidU: -1.6, cheekY: 4, noseY: 8.6 }),                                     // matura
-  f5: f({ lipW: .92, browArch: .7, eyeX: 5.3, eyeY: -.4, mouthY: .9, tilt: 0, chinY: 17.4, faceW: 11.1, noseY: 8.8, noseZ: -.2, tipR: 2.0, cheekY: 3.4 }),                          // lunga
-  f6: f({ browTilt: -.45, browTh: 1.15, lipW: 1.1, eyeR: 2.85, lidU: -1.7, tilt: -.1, jawX: 4.9, jawR: 5.8, brow: 1.9, lipU: .45, lipL: .65, noseW: 1.45, faceW: 11.7 }),                   // decisa
+  f2: f({ earS: .85, upturn: 1, alaX: 2.0, alaR: 1.55, browArch: 1.5, lipW: .8, eyeX: 5.7, eyeR: 3.15, tilt: -.06, jawX: 3.8, jawR: 5, chinR: 3.5, chinY: 16.6, cheekY: 3.0, cheekS: 1.15, faceW: 11.6 }),                // viso a cuore
+  f3: f({ alaX: 2.3, alaR: 1.7, lipW: 1.08, eyeX: 5.9, eyeY: .5, eyeR: 3.1, mouthY: -.4, faceW: 12, jawX: 4.6, chinY: 16, chinR: 4.2, noseZ: -1, tipR: 1.8, lipU: .4, lipL: .6 }),             // tonda
+  f4: f({ earS: 1.1, earY: .4, alaX: 2.2, lipU: -.1, lipL: 0, browTh: .8, browTilt: .2, tilt: .13, age: 1, lipU: .1, lipL: .3, lidU: -1.6, cheekY: 4, noseY: 8.6 }),                                     // matura
+  f5: f({ earOut: .6, alaX: 1.9, alaR: 1.45, bridgeY: -.4, noseW: 1.15, lipW: .92, browArch: .7, eyeX: 5.3, eyeY: -.4, mouthY: .9, tilt: 0, chinY: 17.4, faceW: 11.1, noseY: 8.8, noseZ: -.2, tipR: 2.0, cheekY: 3.4 }),                          // lunga
+  f6: f({ crook: .45, alaX: 2.75, alaR: 1.9, browTilt: -.45, browTh: 1.15, lipW: 1.18, eyeR: 2.85, lidU: -1.7, tilt: -.1, jawX: 4.9, jawR: 5.8, brow: 1.9, lipU: .45, lipL: .65, noseW: 1.45, faceW: 11.7 }),                   // decisa
 };
 
 // ---------- capelli ----------
@@ -254,13 +255,14 @@ const OUTFIT = {
     return { crisp: 1, sdf: p => Math.min(smin(cloth(p), tn(p), 1.2), roll(p)), tex: p => (p[1] < 31 ? .12 * Math.sin(p[1] * 2.9) : .1 * Math.sign(Math.sin(p[0] * 2.2))),
       detail: p => { if (p[1] < 31 && rnk(p) > P.neck + .8) return 'S'; if (epaulet(p) < 1.6 && Math.abs(p[0]) > 13) return 'S'; return null; } }; },
   // tunica a portafoglio con bordo e fascia in vita
-  tunica: P => { const vcut = p => Math.max(Math.abs(p[0] + 1.2) - (p[1] - 27.8) * .34, p[1] - 37.5, -p[2] - 1) * .7;
-    return { sdf: p => smax(cloth(p), -vcut(p), .5), tex: p => .06 * Math.sin(p[0] * 1.1 + Math.sin(p[1] * .4)),
+  tunica: P => { const band = p => smax(rnk(p) - (P.neck + 1.3), Math.abs(p[1] - 29.2) - 1.7, .5);
+    // fascia incrociata: dal collo a sinistra scende verso destra sul petto
+    const wrap = p => Math.max(segD(p[0], p[1], -5.2, 29.6, 7.5, 44) - 1.25, cloth(p, 1.15));
+    return { sdf: p => Math.min(smin(cloth(p), band(p), 1.6), wrap(p)), tex: p => .05 * Math.sin(p[0] * 1.1 + Math.sin(p[1] * .4)),
       detail: p => { const x = p[0], y = p[1];
         if (front(p) && Math.abs(y - 45.8) < 1.1) return 'T';
-        if (front(p) && Math.abs(vcut([x, y, p[2]])) < 1.7 && y < 37.6) return 'S';
-        if (front(p) && y >= 37 && segD(x, y, -1.2 + 3.3, 37.5, 8, 45) < .8) return 'S';
-        if (!front(p) && rnk(p) < P.neck + 2) return 'S';
+        if (band(p) < .15 && y < 31) return 'S';
+        if (wrap(p) < .15) return segD(x, y, -5.2, 29.6, 7.5, 44) > .95 ? 'x' : 'S';
         return null; } }; },
   // abito femminile: scollo tondo con bordo, maniche a sbuffo, collana con pendente
   abito: P => { const scoop = p => ell(p, [0, 28.2, 8], [8.2, 8.6, 14]);
@@ -310,6 +312,129 @@ const OUTFIT = {
         if (front(p) && Math.abs(p[0] - 1.6) < .55 && Math.abs(y - 44) < .55) return 'g';
         if (front(p) && p[0] < -8 && p[0] > -12 && Math.abs(y - 43) < .3) return 'x';
         return null; } }; },
+  // giacca da campo: colletto morbido, tasche al petto con patta, spalline di stoffa
+  campo: P => { const col = mandarin(P, 1.9, 29.4);
+    return { sdf: p => Math.min(smin(cloth(p, .8), col(p), 2), epaulet(p) - .1), tex: p => .03 * Math.sin(p[0] * 1.2 + p[1] * .7),
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (epaulet(p) < .1) return Math.abs(Math.abs(p[0]) - 13.2) < .4 ? 'g' : 'S';
+        if (front(p) && ax > 4.6 && ax < 10.6 && y > 34.4 && y < 41.4) {
+          if (y < 36.2) return Math.abs(ax - 7.6) < .55 && Math.abs(y - 35.6) < .55 ? 'g' : (y > 35.9 ? 'x' : 'S');
+          if (ax < 4.95 || ax > 10.25 || y > 41.05) return 'x'; return null; }
+        if (front(p) && Math.abs(p[0] - .8) < .35 && y > 31) return 'x';
+        if (front(p) && Math.abs(p[0] - 2) < .5 && y > 32 && ((y - 33) % 4.5 + 4.5) % 4.5 < .9) return 'g';
+        return null; } }; },
+  // uniforme navale a doppio petto, colletto chiaro
+  navale: P => { const col = mandarin(P, 2.6, 28.8), nr = P.neck + 1.7;
+    return { sdf: p => smin(cloth(p), col(p), 2.2), tex: () => 0,
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (rnk(p) < nr + 1 && y < 31.8) return Math.abs(y - (28.8 + .14 * (p[2] + 2.9) - 2.6)) < .55 ? 'g' : 'S';
+        if (front(p) && Math.abs(ax - 4.8) < .6 && y > 33 && ((y - 33.5) % 3.6 + 3.6) % 3.6 < 1.1) return 'g';
+        if (front(p) && Math.abs(p[0] + 7.4) < .35 && y > 32) return 'x';
+        if (front(p) && p[0] > 7 && p[0] < 12.5 && Math.abs(y - 37.5) < 1) return (Math.floor((p[0] - 7) / 1.4) % 2) ? 'q' : 'r';
+        return null; } }; },
+  // giubbotto da pilota con collo di montone
+  bomber: P => { const fur = p => len(rnk(p) - (P.neck + 2.6), (p[1] - 30.2) * .8) - 2.2;
+    return { crisp: 1, sdf: p => smin(cloth(p, 1), fur(p), 1.5), tex: p => .02 * Math.sin(p[1] * 1.4),
+      detail: p => { const y = p[1];
+        if (fur(p) < .2) return 'S';
+        if (front(p) && Math.abs(p[0] - .6) < .4 && y > 31) return 'g';
+        if (front(p) && p[0] < -9 && p[0] > -14 && y > 36 && y < 40) return ((Math.floor(p[0]) + Math.floor(y)) % 2) ? 'q' : 'r';
+        if (front(p) && Math.abs(Math.abs(p[0]) - 12.5) < .3 && y > 34) return 'x';
+        return null; } }; },
+  // camicia con colletto aperto
+  camicia: P => { const vcut = p => Math.max(Math.abs(p[0]) - (p[1] - 28.4) * .3, p[1] - 33.5, -p[2] - 1) * .7;
+    const collar = p => Math.max(len(rnk(p) - (P.neck + 1), (p[1] - 29) * 1.3) - 1.3, -vcut(p) - 1.8);
+    return { sdf: p => smax(smin(cloth(p, .5), collar(p), 1), -vcut(p), .4), tex: p => .04 * Math.sin(p[0] * 1.5 + p[1] * .8),
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (collar(p) < .25 && y < 31.5) return 'S';
+        if (front(p) && Math.abs(p[0] + .3) < .3 && y > 33.5) return 'x';
+        if (front(p) && Math.abs(p[0] - .8) < .45 && y > 35 && ((y - 35.5) % 4 + 4) % 4 < .8) return 'g';
+        if (front(p) && p[0] > 5 && p[0] < 10 && Math.abs(y - 37) < .3) return 'x';
+        return null; } }; },
+  // cappotto con bavero alzato e revers larghi
+  cappotto: P => { const R = y => P.neck + 2.4 + Math.max(0, 30 - y) * .28;
+    const coll = p => smax(smax(Math.abs(rnk(p) - R(p[1])) - .9, Math.max(23.5 - p[1], p[1] - 31), .3), p[2] - 4.5, .5);
+    return { sdf: p => Math.min(smin(cloth(p, 1.1), coll(p), 1.5)), tex: p => .03 * Math.sin(p[0] * .8),
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (front(p) && y > 29 && y < 43) { const ve = 1.4 + (y - 29) * .55;
+          if (ax < ve) return 'T';
+          if (ax - ve < .45) return 'x';
+          if (ax - ve < 4.2 - (y - 29) * .22 && y < 38) return 'S'; }
+        if (front(p) && Math.abs(ax - 5.5) < .6 && (Math.abs(y - 44) < .6 || Math.abs(y - 47.2) < .6)) return 'g';
+        return null; } }; },
+  // veste con cappuccio abbassato e lacci
+  veste: P => { const hood = p => smin(ell(p, [0, 29.5, -8.5], [11.5, 5, 6]), len(rnk(p) - (P.neck + 2.8), (p[1] - 30.5) * .9) - 2.1, 2);
+    const wrap = p => Math.max(Math.min(segD(p[0], p[1], -4.6, 30.6, 3.6, 47), segD(p[0], p[1], 4.6, 30.6, -1.4, 40)) - 1.1, cloth(p, 1.2));
+    return { sdf: p => Math.min(smin(cloth(p, .9), hood(p), 2), wrap(p)), tex: p => .06 * Math.sin(p[0] * .9 + Math.sin(p[1] * .5)),
+      detail: p => { const x = p[0], y = p[1];
+        if (hood(p) < .2 && y < 33) return 'S';
+        if (wrap(p) < .15) return 'T';
+        return null; } }; },
+  // tuta da lavoro: colletto, zip, tasca con penna, targhetta
+  lavoro: P => { const col = mandarin(P, 1.6, 29.6);
+    return { sdf: p => smin(cloth(p, .8), col(p), 1.8), tex: p => .04 * Math.sin(p[1] * 1.3 + p[0] * .4),
+      detail: p => { const y = p[1];
+        if (front(p) && Math.abs(p[0]) < .4 && y > 30) return 'g';
+        if (front(p) && p[0] > 4 && p[0] < 9.5 && y > 35 && y < 41) { if (p[0] < 4.35 || p[0] > 9.15 || y > 40.65 || Math.abs(y - 35.3) < .3) return 'x'; if (Math.abs(p[0] - 5.4) < .35 && y < 36.5) return 'T'; return null; }
+        if (front(p) && p[0] < -4.5 && p[0] > -10 && y > 35.5 && y < 37.3) return 'S';
+        if (Math.abs(Math.abs(p[0]) - 14) < .3 && y > 32 && !front(p) === false) return 'x';
+        return null; } }; },
+  // abito da sera accollato, sprone ricamato e girocollo
+  sera: P => { const col = mandarin(P, 1.3, 27.6);
+    return { crisp: 1, sdf: p => smin(cloth(p, .55), col(p), 1.2), tex: () => 0,
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (rnk(p) < P.neck + 1.6 && y < 29.2) return Math.abs(y - 26.6) < .5 ? 'g' : 'S';
+        if (front(p) && y < 36 + .03 * ax * ax && ax < 11) { if (Math.abs(y - (36 + .03 * ax * ax)) < .45) return 'g'; return ((Math.floor(p[0] * 1.2) + Math.floor(y * 1.2)) % 2) ? 'S' : null; }
+        if (front(p) && Math.abs(y - 45) < .45) return 'S';
+        return null; } }; },
+  // colletto altissimo e rigido fino alla mandibola, filetto d'oro, mostrine sul colletto, ganci
+  alto: P => { const nr = P.neck + 1.9, col = p => smax(rnk(p) - nr, Math.max(21.8 - p[1] - .25 * Math.max(0, -p[2]), p[1] - 31), .5);
+    return { sdf: p => Math.min(smin(cloth(p), col(p), 1.6), epaulet(p)), tex: () => 0,
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (col(p) < .15 && y < 31) { if (y < 22.9 + .25 * Math.max(0, -p[2])) return 'g';
+          if (front(p) && ax > 2.6 && ax < 6 && y > 24.5 && y < 27.5) return ax < 4.3 ? 'q' : 'r';
+          if (front(p) && ax < .35) return 'x'; return 'S'; }
+        if (epaulet(p) < .1) return 'g';
+        if (front(p) && ax < .35 && y > 31) return 'x';
+        if (front(p) && Math.abs(ax - 1.6) < .5 && y > 32 && ((y - 33) % 3.2 + 3.2) % 3.2 < .8) return 'g';
+        return null; } }; },
+  // colletto da comando: alto e aperto a V in avanti, con ali rigide e mantellina sulle spalle
+  comando: P => { const R = y => P.neck + 1.8 + Math.max(0, 30 - y) * .22;
+    const col = p => smax(smax(Math.abs(rnk(p) - R(p[1])) - .55, Math.max(22.5 - p[1], p[1] - 31), .3), -(Math.abs(p[0]) - (31 - p[1]) * .35) * (p[2] > 0 ? 1 : -1) - (p[2] > 0 ? 0 : 20), .3);
+    const cape = p => smax(smax(torsoSDF(p) - 1.9, p[1] - 38 - .03 * p[0] * p[0], .6), 4.5 - Math.abs(p[0]), .6);
+    return { sdf: p => Math.min(smin(cloth(p), col(p), 1), cape(p)), tex: () => 0,
+      detail: p => { const ax = Math.abs(p[0]), y = p[1];
+        if (col(p) < .15) return y < 23.6 ? 'g' : 'S';
+        if (cape(p) < .15) return Math.abs(ax - 4.9) < .5 ? 'g' : 'T';
+        if (front(p) && ax < 1.4 && y > 31) return ((Math.floor(y * .8)) % 2) ? 'g' : 'S';
+        if (front(p) && p[0] < -6 && p[0] > -12 && y > 40 && y < 42) return (Math.floor(-p[0] / 1.5) % 2) ? 'q' : 'r';
+        return null; } }; },
+  // divisa a chiusura diagonale con colletto alto asimmetrico e bottoni lungo la diagonale
+  diagonale: P => { const nr = P.neck + 1.7, col = p => smax(rnk(p) - nr, Math.max(23.6 - p[1] + (p[0] > 0 ? 1.8 : 0), p[1] - 31), .5);
+    return { sdf: p => Math.min(smin(cloth(p), col(p), 1.6), epaulet(p)), tex: () => 0,
+      detail: p => { const x = p[0], y = p[1];
+        if (col(p) < .15 && y < 31) return Math.abs(y - (23.6 - (x > 0 ? -1.8 : 0)) - .5) < .6 ? 'g' : 'S';
+        if (epaulet(p) < .1) return 'S';
+        if (front(p)) { const dd = segD(x, y, -3.5, 30.5, 9.5, 47); if (dd < .4) return 'x';
+          for (let k = 0; k < 5; k++) { const t = .12 + k * .2; if (len(x - (-3.5 + 13 * t) - .9, y - (30.5 + 16.5 * t)) < .65) return 'g'; } }
+        if (front(p) && p[0] < -7 && p[0] > -12 && y > 37 && y < 38.8) return 'q';
+        return null; } }; },
+};
+
+// ---------- accessori (strato sopra i capelli): 0-5 materiale scuro, a-f lente o luce, g metallo, q spia ----------
+const ACCESSORI = {
+  auricolare: P => { const ex = P.earX + .7, e = eyeOf(P);
+    const cup = p => sph(p, [-ex, 2.6, -1.2], 1.7), boom = p => cap(p, [-ex + .6, 4, .5], [-4.6, 12.8 + (P.mouthY || 0), 9], .32);
+    return { sdf: p => Math.min(cup(p), boom(p)), tex: () => 0, detail: p => (len(p[0] + ex + 1.4, p[1] - 2.6, p[2] + 1) < .9 ? 'q' : boom(p) < .1 && p[0] > -6 ? 'g' : null) }; },
+  visore: P => { const e = eyeOf(P), hd = headSDF(P);
+    const band = p => smax(hd(p) - 1.3, Math.max(Math.abs(p[1] - e.y) - 1.9, Math.abs(p[0]) - 14.6, 2 - p[2]), .5);
+    return { sdf: band, tex: () => 0, detail: p => (p[2] > 7 && Math.abs(p[0]) < 10.5 ? (Math.abs(p[1] - e.y + 1) < .4 ? 'g' : 'S') : null) }; },
+  impianto: P => { const hd = headSDF(P);
+    const plate = p => smax(hd(p) - .45, len(p[0] + 10.2, p[1] + 1.6) - 2.1, .3);
+    return { sdf: plate, tex: () => 0, detail: p => (len(p[0] + 10.4, p[1] + 1.8) < .7 ? 'q' : len(p[0] + 10.2, p[1] + 1.6) > 1.5 ? 'g' : null) }; },
+  cicatrice: P => { const hd = headSDF(P), e = eyeOf(P);
+    const sc = p => smax(hd(p) - .12, segD(p[0], p[1], e.x + .4, -5.2, e.x + 2.6, 6.8) - .38, .2);
+    return { sdf: sc, tex: () => 0, detail: () => null, scar: 1 }; },
 };
 
 // ---------- rendering ----------
@@ -352,7 +477,7 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
           m = c > .965 ? 'p' : c > .84 ? 'i' : 'w';
         } else {
           m = 's';
-          if (lipSDF(p, mY) < .2) m = 'l';
+          if (lipSDF(p, mY) < .2) m = p[1] < mouthCurve(P, Math.abs(p[0]), p[0]) ? 'L' : 'l';
           { const ax = Math.abs(p[0]), u = (ax - 1.9 - (EYE.x - 5.5)) / 7.9; // sopracciglia: testa più piena all'interno, coda sottile all'esterno
             if (u > 0 && u < 1 && p[2] > 5) { const yb = -3.2 + (EYE.y - .2) - (EYE.r - 3) * .5 + (P.fem ? -1.1 : -.55) * (P.browArch ?? 1) * Math.sin(Math.PI * Math.min(1, u * 1.25)) + u * (P.browTilt ?? 0), th = (P.fem ? 1.05 : 1.6) * (P.browTh ?? 1) * (1 - u * .45);
               if (Math.abs(p[1] - yb) < th / 2) m = 'f'; } }
@@ -363,15 +488,16 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
             if (p[2] > 6 && (seg(9, .2, 10.6, -.8) < .3 || seg(9, 1.2, 10.6, 2.2) < .3)) m = 'R';                          // zampe di gallina
             if (p[2] > 6 && Math.abs(Math.hypot((ax - EYE.x) / 1.5, (p[1] - 2.2) / .9) - 2) < .28 && p[1] > 2.2) m = 'R';    // borse sotto gli occhi
           }
-          if (Math.abs(p[1] - 13.1 - mY) < .5 && Math.abs(p[0]) < 4.2 * (P.lipW || 1) && p[2] > 10) m = 'm';
-          if (Math.hypot(Math.abs(p[0]) - 1.35, p[1] - (P.noseY + 1.75)) < .7 && n[1] > .25) m = 'n';
+          if (Math.abs(p[1] - mouthCurve(P, Math.abs(p[0]), p[0]) + .05) < .5 && Math.abs(p[0]) < 4.2 * (P.lipW || 1) * (1 + Math.max(0, P.smile || 0) * .12) && p[2] > 10) m = 'm';
+          if (Math.hypot(Math.abs(p[0]) - (P.alaX ?? 2.4) * .56, p[1] - (P.noseY + 1.75 - (P.upturn || 0) * .5)) < .58 + (P.upturn || 0) * .2 + ((P.alaR ?? 1.75) - 1.75) * .25 && n[1] > .25 - (P.upturn || 0) * .2) m = 'n';
           // ombra portata dei capelli sulla pelle
           if (hair) { let t = .6, s = 0; for (let i = 0; i < 40; i++) { const q = [hit[0] + LIGHT[0] * t, hit[1] + LIGHT[1] * t, hit[2] + LIGHT[2] * t]; const d = hairOnly(q); if (d < .02) { s = 1; break; } t += Math.max(d, .1); if (t > 12) break; } if (s) shadowN++; }
         }
         cnt[m] = (cnt[m] || 0) + 1; acc[m] = (acc[m] || 0) + sh; zsum += hit[2];
       }
       if (hits < SS * SS / 2) { row.push(null); continue; }
-      const mat = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+      let mat = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+      for (const dm of ['x', 'g', 'q', 'r', 'T']) if (cnt[dm] >= 3 && mat !== dm) { mat = dm; break; }
       row.push({ sh: acc[mat] / cnt[mat], mat, z: zsum / hits, shadow: shadowN > hits / 2, crisp: !!(outfit && outfit.crisp) });
     }
     out.push(row); }
@@ -409,7 +535,8 @@ function layers(px) {
       else if (m === 'p' || m === 'm') b[x] = m;
       else if (m === 'f') b[x] = t > .55 ? 'f' : 'F';
       else if (m === 'R') b[x] = String(Math.min(5, tone(t, TH.s) + 1));
-      else if (m === 'l') b[x] = 'abcdd'[Math.min(4, Math.max(0, tone(t, TH.s) - 1))];
+      else if (m === 'l') b[x] = tone(t, TH.s) <= 2 ? 'a' : 'b';
+      else if (m === 'L') b[x] = tone(t, TH.s) <= 3 ? 'c' : 'd';
       else if (m === 'n') b[x] = '5';
     } base.push(b); hair.push(h); cloth.push(c); }
   // ciglia: riga superiore dell'occhio
@@ -422,7 +549,7 @@ function layers(px) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = owner(x, y); if (!o) continue; const q = px[y][x];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; const o2 = (xx < 0 || yy < 0 || xx >= W || yy >= H) ? null : owner(xx, yy);
       const q2 = o2 && px[yy][xx];
-      if (!o2 || (o2 !== o && q.z - q2.z > 1.2) || (o === 'c' && o2 === 'b' && !'gGHqr'.includes(cloth[y][x]))) { outl[o].push([x, y, 0]); break; } if (o2 === o && q.z - q2.z > (dy > 0 ? 3.0 : 3.6)) { outl[o].push([x, y, dy > 0 ? 1 : 0]); break; } } }
+      if (!o2 || (o2 !== o && q.z - q2.z > 1.2) || (o === 'c' && o2 === 'b' && !'gGHqr'.includes(cloth[y][x]))) { outl[o].push([x, y, 0]); break; } if (o2 === o && q.z - q2.z > (dy > 0 ? 3.0 : 3.6) && !(o === 'b' && 'mabcdLl'.includes(base[y][x]))) { outl[o].push([x, y, dy > 0 ? 1 : 0]); break; } } }
   for (const o of 'bhc') for (const [x, y, soft] of outl[o]) grids[o][y][x] = soft && /[0-4]/.test(grids[o][y][x]) ? '5' : 'k';
   return { base: base.map(r => r.join('')), hair: hair.map(r => r.join('')), cloth: cloth.map(r => r.join('')) };
 }
@@ -439,6 +566,9 @@ function cuoci(nome) {
   if (!P.fem) for (const [b, fn] of Object.entries(BEARD)) { let L = layers(bake(P, 0, fn, null, { cx })).hair;
     if (fn(P).ombra) L = L.map(r => r.replace(/[0-5k]/g, 's')); out.barbe[k + ':' + b] = L; }
   for (const o of Object.keys(OUTFIT)) out.abiti[k + ':' + o] = layers(bake(P, 0, null, OUTFIT[o], { cx, y0: 40 })).cloth;
+  out.accessori = {};
+  for (const [n, fn] of Object.entries(ACCESSORI)) { let L = layers(bake(P, 0, null, fn, { cx })).cloth;
+    if (fn(P).scar) L = L.map(r => r.replace(/[0-5k]/g, 's')); out.accessori[k + ':' + n] = L; }
   return out;
 }
 if (process.argv[2] === '--testa') { process.stdout.write(JSON.stringify(cuoci(process.argv[3]))); return; }
@@ -446,10 +576,11 @@ if (process.argv[2] === '--testa') { process.stdout.write(JSON.stringify(cuoci(p
 const { execFile } = require('child_process');
 const nomi = process.argv[2] ? process.argv[2].split(',') : Object.keys(TESTE);
 const prev = (() => { try { const t = fs.readFileSync(path.join(__dirname, 'basi.js'), 'utf8'); return JSON.parse(t.slice(t.indexOf('=') + 1).replace(/;\s*$/, '')); } catch (e) { return null; } })();
-const out = prev && prev.barbe && process.argv[2] ? prev : { teste: {}, capelli: {}, barbe: {}, abiti: {} };
+const out = prev && prev.barbe && process.argv[2] ? prev : { teste: {}, capelli: {}, barbe: {}, abiti: {}, accessori: {} };
+out.accessori = out.accessori || {};
 let i = 0;
 const run = () => new Promise(res => { const next = () => { if (i >= nomi.length) return res(); const n = nomi[i++];
-  execFile(process.execPath, [__filename, '--testa', n], { maxBuffer: 1 << 28 }, (e, so) => { if (e) throw e; const o = JSON.parse(so); for (const s of Object.keys(o)) Object.assign(out[s], o[s]); console.log(n); next(); }); }; next(); });
+  execFile(process.execPath, [__filename, '--testa', n], { maxBuffer: 1 << 28 }, (e, so) => { if (e) throw e; const o = JSON.parse(so); for (const s of Object.keys(o)) Object.assign(out[s] = out[s] || {}, o[s]); console.log(n); next(); }); }; next(); });
 Promise.all([run(), run(), run(), run()]).then(() => {
   fs.writeFileSync(path.join(__dirname, 'basi.js'), '// Basi 60x72 cotte da scolpisci.cjs (poi ritoccabili a mano). Indici: vedi teste.js\nconst TESTE_BASI=' + JSON.stringify(out) + ';\n');
   console.log('scritto basi.js', (fs.statSync(path.join(__dirname, 'basi.js')).size / 1024 | 0) + ' kB');

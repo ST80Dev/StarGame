@@ -7,5 +7,5 @@ for (const s of ['m', 'f']) for (let i = 1; i <= 6; i++) { const kv = s + i + 'F
   st.push({ rows: B.capelli[kv + ':' + h], pal: h === 'rasati' ? t_strato(t_hexOf(T_MIX(T_HEX(hc), T_HEX(sk), .45))) : t_strato(hc) });
   document.body.append(testa(B.teste[kv], { pelle: sk, iride: T_IRIDE[i % 6], fem: s === 'f', capelli: hc }, st)); }
 for (const s of ['m', 'f']) for (let i = 1; i <= 6; i++) { const kv = s + i + 'F';
-  document.body.append(testa(B.teste[kv], { pelle: T_PELLE[2], iride: T_IRIDE[0], fem: s === 'f', capelli: T_CAPELLI[2] }, [{ rows: B.abiti[kv + ':uniforme'], pal: t_abito('#3c3c44') }])); }
+  document.body.append(testa(t_espressione(B.teste[kv], ['neutra', 'sorriso', 'serio'][i % 3]), { pelle: T_PELLE[2], iride: T_IRIDE[0], fem: s === 'f', capelli: T_CAPELLI[2] }, [{ rows: B.abiti[kv + ':camicia'], pal: t_abitoDa('camicia', 3) }])); }
 </script></body></html>

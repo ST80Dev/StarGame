@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Espressioni</title>
+<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(6,160px);gap:6px}canvas{width:160px;height:192px;image-rendering:pixelated;display:block}</style></head>
+<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, q = new URLSearchParams(location.search), g = document.getElementById('g');
+for (const k of (q.get('k') || 'm1,f1').split(',')) for (const e of ['neutra', 'sorriso', 'serio']) { const kv = k + 'F', base = t_espressione(B.teste[kv], e);
+  const c = testa(base, { pelle: T_PELLE[k[0] === 'f' ? 1 : 3], iride: T_IRIDE[0], fem: k[0] === 'f', capelli: T_CAPELLI[2] },
+    [{ rows: B.abiti[kv + ':camicia'], pal: t_abitoDa('camicia', 1) }, { rows: B.capelli[kv + ':' + (k[0] === 'f' ? 'lunghi' : 'corti')], pal: t_strato(T_CAPELLI[2]) }]);
+  const cv = document.createElement('canvas'); cv.width = 30; cv.height = 36; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(c, 15, 14, 30, 36, 0, 0, 30, 36); g.append(cv); }
+</script></body></html>
