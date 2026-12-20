@@ -56,8 +56,10 @@ Pagina di stato per l'utente: artifact "Plancia Revisione 2026" (aggiornata dall
 
 **Codice e architettura (Fase 2)** — D2 è diviso in fette; ogni fetta: golden invariato + smoke esteso verde.
 - **D1** ✅ #371 `time.js` in moduli, pagamenti unici (`js/stock.js`), façade relazioni (`js/relations.js`).
-- **D2a** ciclo di gioco: `runAdvance`, autopausa, invalidazioni in un modulo `app/loop`; via gli alias
-  `ORION.time.*` lasciati da D1; autosave a ogni Impulso.
+- **D2a** ✅ #379 ciclo di gioco in `js/app-loop.js` (`ORION.appLoop`), alias `ORION.time.*` tolti (restano
+  tick/advance/advanceToNextEvent/nextEventImpulsi), id in `js/id-seq.js`, autosave in un punto solo dopo
+  ogni avanzamento (~1,2 ms a scrittura, nessun raggruppamento). Resta: ~70 righe di ridisegni per vista in
+  `runAdvance` (con D2d/D2e).
 - **D2b** comandi: colonizzazione, tributo d'assedio, rinomina flotta e il `canPay` locale di `main.js`
   in `js/commands.js`.
 - **D2c** cronaca salvata come `{kind,data}`, testo generato solo a schermo (`chronicleEvent`, ~870 righe).
@@ -69,8 +71,10 @@ Pagina di stato per l'utente: artifact "Plancia Revisione 2026" (aggiornata dall
   guerra). Da valutare dopo D2.
 
 **Test e qualità**
-- **Q1** smoke esteso: tutte le viste, i pannelli e le finestre a 1920×1080 e 1024×768, console e
-  sovrapposizioni (rete di sicurezza per D2).
+- **Q1** ✅ #377 smoke esteso (tutte le viste, pannelli e finestre a 1920×1080 e 1024×768) + #378 fix dei
+  5 bug trovati: `KNOWN_ISSUES` vuota, `--strict` verde. Funzioni della shell condivise via `ORION.ui`.
+- **Q3** sync cloud: con debounce 5 s, a velocità ≥8× il push parte solo alla pausa; chiudendo la scheda
+  senza pausa il cloud perde l'ultimo tratto (il save locale è aggiornato). Preesistente, da sistemare.
 - **Q2** riparare lo smoke sui sorgenti (`node scripts/smoke.cjs .` fallisce per il MIME dei moduli).
 
 **Audio**
@@ -84,7 +88,7 @@ Pagina di stato per l'utente: artifact "Plancia Revisione 2026" (aggiornata dall
 - **F3** diplomazia: ritarare ultimatum, accomodamento, soccorso, vassalli.
 - **F4** chiusura M18 (reputazione/ICG). **F5** controspionaggio M19. **F6** UI e soglie di vittoria.
 
-**Ordine consigliato:** Q1 → D2a → D2b → D2c → D2d → D2e → E1–E3; S2 in parallelo a D2 solo se non tocca
+**Ordine consigliato:** ~~Q1 → D2a~~ → D2b → D2c → D2d → D2e → E1–E3; S2 in parallelo a D2 solo se non tocca
 gli stessi file; C2 e C3 quando c'è spazio; F1–F6 uno per volta con l'ok dell'utente.
 
 ## Come lanci una sessione figlia
