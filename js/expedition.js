@@ -263,18 +263,18 @@
      viveri della flotta (#69), già pagati alla colonia in fase di top-up.
      Doppio-contarli (come si fa con i metalli in portMaintenance) sarebbe
      punitivo e mostrerebbe drenaggi misteriosi sulle colonie-snodo dove
-     transitano flotte altrui. Rate per equipaggio/Ι in time.CFG. */
+     transitano flotte altrui. Rate per equipaggio/Ι in simConfig.CFG. */
   function crewPortConsumption(game, colony) {
     if (!colony) return { food: 0, water: 0, crews: 0 };
-    const T = root.ORION && root.ORION.time;
-    if (!T || !T.CFG) return { food: 0, water: 0, crews: 0 };
+    const CFG = root.ORION && root.ORION.simConfig && root.ORION.simConfig.CFG;
+    if (!CFG) return { food: 0, water: 0, crews: 0 };
     let crews = 0;
     if (colony.crews && Array.isArray(colony.crews.explorer)) {
       crews = colony.crews.explorer.length;
     }
     return {
-      food:  crews * (T.CFG.CREW_PORT_FOOD  || 0),
-      water: crews * (T.CFG.CREW_PORT_WATER || 0),
+      food:  crews * (CFG.CREW_PORT_FOOD  || 0),
+      water: crews * (CFG.CREW_PORT_WATER || 0),
       crews: crews
     };
   }

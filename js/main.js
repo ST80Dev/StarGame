@@ -20,9 +20,14 @@ ORION.version = '0.6.6';
    globali di window, quindi gli altri moduli le raggiungono solo da qui
    (ORION.ui.*). Le dichiarazioni di funzione sono sollevate: l'assegnazione
    può stare in cima al file. */
+/* Le voci da setHudDate in poi servono al ciclo di gioco (js/app-loop.js, passo D2a). */
 ORION.ui = Object.assign(ORION.ui || {}, {
   navigateView, renderLeftPanel, openSystem, openPlanet, saveUiPrefs,
   planetForColony, crewShortLabel, bodyTagHtml,
+  setHudDate, pulseHud, sampleEmpireTelemetry, updateGlobalResourceHud,
+  updatePlanetUI, renderCivView, refreshActiveTradeView, updateTimeControlsHint,
+  renderTimeControls, chronicleEvent, showCrisisModal, showAnomalyRecapModal,
+  maybeAutoOpenSiege, showEventOverlay,
 });
 
 /* Etichette provvisorie del viewport per le viste non ancora implementate. */
@@ -607,7 +612,7 @@ function newGame(seed, opts) {
   /* Revisione 2026: la creazione della partita vive in js/newgame.js
      (simulazione pura, testabile headless). Qui solo l'aggancio alla UI. */
   const galaxy = ORION.newgame.create(seed, opts).galaxy;
-  setHudDate(ORION.time.currentDS(ORION.game));
+  setHudDate(ORION.calendar.currentDS(ORION.game));
   updateGlobalResourceHud();
   /* Cronaca: se abbiamo entry persistite, le ripristiniamo nel DOM;
      altrimenti partiamo da capo con la voce di benvenuto. */
@@ -1213,7 +1218,7 @@ function renderGalaxyPanel(title, content) {
         row('Sistemi', String(g.galaxy.count)) +
         row('Gruppi stellari', String(g.galaxy.groups.length)) +
         row('Noti', known + ' / ' + g.galaxy.count) +
-        row('Data Stellare', ORION.time.currentDS(g)) +
+        row('Data Stellare', ORION.calendar.currentDS(g)) +
         row('Pericolo medio', '<span class="danger-badge tier--' + ORION.galaxy.dangerTier(avgDanger) + '">' + avgDanger + '</span>') +
       '</dl>' +
       '<p class="sysinfo__sub">Gruppi stellari</p>' +
@@ -2213,8 +2218,8 @@ function renderPlanetColoniaTab(host, planet, colony) {
        Non è nell'HUD fisso: vive nella scheda colonia finché non diventa
        rilevante. Il "deperimento" è la saturazione che abbatte la produzione. */
     let wasteRow = '';
-    if (ORION.time && ORION.time.wasteStatus) {
-      const W = ORION.time.wasteStatus(colony);
+    if (ORION.colonyEcon && ORION.colonyEcon.wasteStatus) {
+      const W = ORION.colonyEcon.wasteStatus(colony);
       const pct = Math.round(W.saturation * 100);
       const cls = W.state === 'critico' ? 'crit' : W.state === 'saturo' ? 'low' : 'ok';
       const stateLbl = W.state === 'critico' ? 'critica' : W.state === 'saturo' ? 'satura' : 'nominale';
@@ -2510,7 +2515,7 @@ function bindCapitalHandlers(host, planet, colony) {
     for (let i = 0; i < groups.length; i++) {
       if (groups[i].id === gid) { groupName = groups[i].name || groupName; break; }
     }
-    pushChronicle(ORION.time.currentDS(g) + ' — <strong>' + escapeHtml(planet.name) + bodyTagHtml(planet.systemId) + '</strong> dichiarata capitale del <em>' + escapeHtml(groupName) + '</em> (transizione ' + cap.TRANSITION_DURATION + ' ' + iU() + ').', 'planet');
+    pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>' + escapeHtml(planet.name) + bodyTagHtml(planet.systemId) + '</strong> dichiarata capitale del <em>' + escapeHtml(groupName) + '</em> (transizione ' + cap.TRANSITION_DURATION + ' ' + iU() + ').', 'planet');
     if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('capital');
     persistGame(g);
     updatePlanetUI();
@@ -2554,7 +2559,7 @@ function renderGovernorSection(colony, planet) {
 
   const recentHtml = recent.length
     ? '<ul class="gov-log">' + recent.slice(0, 5).map(function (a) {
-        const ds = ORION.time.format(a.impulso, 'compact');
+        const ds = ORION.calendar.format(a.impulso, 'compact');
         const sub = (a.kind === 'gov-supply-falling' && a.sub)
           ? ' · ' + (a.sub === 'food' ? 'cibo' : 'acqua') : '';
         return '<li class="gov-log__item"><span class="gov-log__ds">' + ds + '</span>' +
@@ -2565,7 +2570,7 @@ function renderGovernorSection(colony, planet) {
   const isOperative = (level === 'operativo-cauto' || level === 'operativo-attivo');
   const decisionsHtml = isOperative ? (decisions.length
     ? '<ul class="gov-decisions__log">' + decisions.slice(0, 5).map(function (d) {
-        const ds = ORION.time.format(d.impulso, 'compact');
+        const ds = ORION.calendar.format(d.impulso, 'compact');
         const SDEF = ORION.structures && ORION.structures.get(d.structId);
         const sname = SDEF ? SDEF.name : (d.structId || '—');
         const verb = d.kind === 'expand' ? 'Espande' : 'Costruisce';
@@ -2759,7 +2764,7 @@ function bindColonyFigureHandlers(host, planet, colony) {
   const rel = host.querySelector('[data-action="colfig-release"]');
   if (rel) rel.addEventListener('click', function () {
     ORION.colonyFigure.releaseFromColony(ORION.game, colony);
-    pushChronicle(ORION.time.currentDS(ORION.game) + ' — Figura di colonia sollevata dall\'incarico su <strong>' + escapeHtml(systemNameFromKey(ORION.game, colKey)) + '</strong>.', 'figure');
+    pushChronicle(ORION.calendar.currentDS(ORION.game) + ' — Figura di colonia sollevata dall\'incarico su <strong>' + escapeHtml(systemNameFromKey(ORION.game, colKey)) + '</strong>.', 'figure');
     persist(); renderPlanetColoniaTab(host, planet, colony);
   });
   const asg = host.querySelector('[data-action="colfig-assign"]');
@@ -2850,7 +2855,7 @@ function openCouncilElevatePicker(role) {
     b.addEventListener('click', function () {
       const r = C.elevate(g, role, b.dataset.kind, b.dataset.elev, b.dataset.colkey || null);
       if (!r.ok) { showToast(r.reason || 'Elevazione fallita'); return; }
-      pushChronicle(ORION.time.currentDS(g) + ' — <strong>' + escapeHtml(r.figure.name) + '</strong> (' + escapeHtml(r.figure.originLabel) + ') si ritira nel <strong>' + escapeHtml(roleLabel) + '</strong>.', 'figure');
+      pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>' + escapeHtml(r.figure.name) + '</strong> (' + escapeHtml(r.figure.originLabel) + ') si ritira nel <strong>' + escapeHtml(roleLabel) + '</strong>.', 'figure');
       if (ORION.save && ORION.save.autosave) ORION.save.autosave(g);
       close(); renderLeftPanel();
     });
@@ -2893,7 +2898,7 @@ function openColonyFigurePicker(colKey, host, planet, colony) {
     b.addEventListener('click', function () {
       const r = CF.assignToColony(g, colony, colKey, b.dataset.colfig);
       if (!r.ok) { showToast(r.reason || 'Assegnazione fallita'); return; }
-      pushChronicle(ORION.time.currentDS(g) + ' — <strong>' + escapeHtml((r.figure.rank || '') + ' ' + r.figure.name) +
+      pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>' + escapeHtml((r.figure.rank || '') + ' ' + r.figure.name) +
         '</strong> assume l\'incarico di <strong>' + escapeHtml(CF.roleLabel(r.figure)) + '</strong> su <strong>' +
         escapeHtml(systemNameFromKey(g, colKey)) + '</strong>.', 'figure');
       if (ORION.save && ORION.save.autosave) ORION.save.autosave(g);
@@ -3283,7 +3288,7 @@ function doColonize(planet, fleet, loadPop) {
   const res = ORION.commands.colonize(g, planet, fleet, loadPop);
   if (!res.ok) { if (res.reason) showToast(res.reason); return; }
   const intra = res.intra, r = { path: res.path };
-  pushChronicle(ORION.time.currentDS(g) + ' — Spedizione coloniale <strong>' + escapeHtml(fleet.name) +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Spedizione coloniale <strong>' + escapeHtml(fleet.name) +
     '</strong> in viaggio verso <strong>' + escapeHtml(planet.name) + '</strong>' + bodyTagHtml(planet.systemId) +
     (intra ? ' (rotta intra-sistema)' : ' (' + (r.path ? r.path.length - 1 : 1) + ' salti)') + '.', 'planet');
   if (ORION.tutorial) {
@@ -3295,7 +3300,7 @@ function doColonize(planet, fleet, loadPop) {
   {
     const nHit = res.cohesionHits;
     if (nHit > 0) {
-      pushChronicle(ORION.time.currentDS(g) + ' — Il consorzio locale di <strong>' + (g.galaxy.systems[planet.systemId] || {}).name + '</strong> reagisce: disposizione di ' + nHit + ' proprietari in calo.', 'civ');
+      pushChronicle(ORION.calendar.currentDS(g) + ' — Il consorzio locale di <strong>' + (g.galaxy.systems[planet.systemId] || {}).name + '</strong> reagisce: disposizione di ' + nHit + ' proprietari in calo.', 'civ');
     }
   }
   persistGame(g);
@@ -3427,7 +3432,7 @@ function renderPlanetStruttureTab(host, planet, colony) {
   // Osservatorio in scansione (decisione M05): mostra il progresso
   if (colony.structures['osservatorio'] && !colony.scanned.active) {
     const lvl = colony.structures['osservatorio'].level || 1;
-    const total = ORION.time.CFG.SCAN_OBSERVATION_I;
+    const total = ORION.simConfig.CFG.SCAN_OBSERVATION_I;
     const cur = Math.min(total, colony.scanned.progress || 0);
     const pct = Math.round(cur * 100 / total);
     const remain = Math.max(0, Math.ceil((total - cur) / lvl));
@@ -3592,7 +3597,7 @@ function tryBuild(id) {
   const verb = chk.isUpgrade ? ('Espandere ' + def.name + ' a livello ' + nextLevel) : ('Costruire ' + def.name);
   const msg = '<p>' + verb + ' su <strong>' + escapeHtml(ctxPlanet.name) + '</strong>?</p>' +
     '<p>Costo: <strong>' + formatCostHtml(cost) + '</strong><br>' +
-    'Tempo: <strong>' + time + ' Ι</strong> (' + ORION.time.format(time, 'duration') + ')</p>';
+    'Tempo: <strong>' + time + ' Ι</strong> (' + ORION.calendar.format(time, 'duration') + ')</p>';
   confirmAction({
     title: chk.isUpgrade ? 'Conferma espansione' : 'Conferma costruzione',
     message: msg,
@@ -3607,7 +3612,7 @@ function _doBuild(id, ctxKey, ctxPlanet) {
   const planet = ctxPlanet || ORION.currentPlanet;
   const colony = g.colonies[key];
   if (!colony || !planet) { showToast('Colonia non trovata'); return; }
-  const r = ORION.planet.startBuild(colony, planet, id, ORION.time.currentDS(g), g);
+  const r = ORION.planet.startBuild(colony, planet, id, ORION.calendar.currentDS(g), g);
   if (!r.ok) {
     console.info('Costruzione rifiutata:', r.reason);
     showToast(r.reason || 'Costruzione rifiutata');
@@ -3703,7 +3708,7 @@ function _doDemolish(id, ctxKey, ctxPlanet) {
   if (!colony || !planet) { showToast('Colonia non trovata'); return; }
   const def = ORION.structures.get(id);
   if (!def) return;
-  const r = ORION.planet.startDemolish(colony, planet, id, ORION.time.currentDS(g));
+  const r = ORION.planet.startDemolish(colony, planet, id, ORION.calendar.currentDS(g));
   if (!r.ok) {
     console.info('Smantellamento rifiutato:', r.reason);
     showToast(r.reason || 'Smantellamento rifiutato');
@@ -4498,9 +4503,9 @@ function renderPlanetEsplorazioneTab(host, planet, colony) {
       const res = ORION.fleet.setOrder(ORION.game, fleet, { type: 'return' });
       if (!res.ok) { showToast(res.reason || 'Richiamo rifiutato'); return; }
       if (res.dissolved) {
-        pushChronicle(ORION.time.currentDS(ORION.game) + ' — <strong>' + escapeHtml(name) + '</strong> smobilitata: scafo ed equipaggio di nuovo disponibili sulla colonia.', 'explore');
+        pushChronicle(ORION.calendar.currentDS(ORION.game) + ' — <strong>' + escapeHtml(name) + '</strong> smobilitata: scafo ed equipaggio di nuovo disponibili sulla colonia.', 'explore');
       } else {
-        pushChronicle(ORION.time.currentDS(ORION.game) + ' — <strong>' + escapeHtml(name) + '</strong> in rientro alla base.', 'explore');
+        pushChronicle(ORION.calendar.currentDS(ORION.game) + ' — <strong>' + escapeHtml(name) + '</strong> in rientro alla base.', 'explore');
       }
       persistGame(ORION.game);
       updatePlanetUI();
@@ -4760,7 +4765,7 @@ function doLaunchExpedition(colony, targetSystemId, opts) {
   const acr = regionAcronymFor(targetSystemId);
   const tag = acr ? ' <span class="name-tag">[' + acr + ']</span>' : '';
   const enr = ORION.expedition.enrichmentForXp((fleet.crew[0] && fleet.crew[0].xp) || 0);
-  pushChronicle(ORION.time.currentDS(g) + ' — Spedizione partita verso <strong>' +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Spedizione partita verso <strong>' +
     (sys ? sys.name : 'sistema ignoto') + '</strong>' + tag +
     ' · equipaggio ' + enr.label +
     ' · salto iperspaziale, durata stimata ' + (fleet.etaImpulsi || 0) + ' ' + iU() + '.', 'explore');
@@ -5189,7 +5194,7 @@ function doCreateRoute(srcKey, dstKey, resource, mercId, rate) {
   const g = ORION.game;
   const r = ORION.trade.createRoute(g, srcKey, dstKey, resource, (rate != null ? rate : null), mercId);
   if (!r.ok) { showToast(r.reason || 'Rotta rifiutata'); return; }
-  pushChronicle(ORION.time.currentDS(g) + ' — Nuova rotta commerciale: ' +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Nuova rotta commerciale: ' +
     colonyNameFromKey(srcKey) + ' → ' + colonyNameFromKey(dstKey) +
     ' · <strong>' + tradeResLabel(resource) + '</strong> ' + r.route.rate + '/' + iU() + '.', 'planet');
   if (ORION.tutorial) ORION.tutorial.fire('trade-routes');
@@ -6606,7 +6611,7 @@ function renderDispatchView(stage) {
   const memHtml = mem.length
     ? '<ul class="memoria-list">' + mem.slice(0, 60).map(function (e) {
         return '<li class="memoria-item memoria-item--' + (e.mod || 'system') + '">' +
-          '<span class="memoria-item__ds">' + ORION.time.format(e.impulso) + '</span>' +
+          '<span class="memoria-item__ds">' + ORION.calendar.format(e.impulso) + '</span>' +
           '<span class="memoria-item__txt">' + escapeHtml(e.text) + '</span>' +
         '</li>';
       }).join('') + '</ul>'
@@ -6660,7 +6665,7 @@ function renderDispatchView(stage) {
       const r = DP.hireHunter(g, sid);
       if (!r.ok) { showToast(r.reason || 'Non riuscito'); return; }
       const sys = g.galaxy.systems[sid];
-      pushChronicle(ORION.time.format(g.timeImpulsi) + ' — Cacciatori Mekhari ingaggiati su <strong>' +
+      pushChronicle(ORION.calendar.format(g.timeImpulsi) + ' — Cacciatori Mekhari ingaggiati su <strong>' +
         (sys ? sys.name : '—') + '</strong> (✦ ' + r.credits + ').', 'civ');
       showToast('Cacciatori assoldati · ✦ ' + r.credits + ' · in azione tra ' + r.eta + ' Ι');
       persistGame(g); renderDispatchView(stage); updateGlobalResourceHud();
@@ -6954,7 +6959,7 @@ function doSmuggle(resource, stage) {
   const localCur = (Tr && colCluster != null) ? Tr.currencyFor(g, colCluster) : null;
   const priceLocal = (localCur && localCur.value > 0) ? (r.costCredits / localCur.value) : r.costCredits;
   const priceLabel = localCur ? (priceLocal.toFixed(0) + ' ' + localCur.symbol + ' equivalenti') : (priceLocal.toFixed(0));
-  pushChronicle(ORION.time.currentDS(g) + ' — Mercato grigio Mekhari: ' + MEKHARI_LOT + ' ' + tradeResLabel(resource) +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Mercato grigio Mekhari: ' + MEKHARI_LOT + ' ' + tradeResLabel(resource) +
     ' a ' + colonyNameFromKey(colKey) + ' (≈ ' + priceLabel + ' · −' + r.repCost.toFixed(1) + ' reputazione).', 'system');
   if (ORION.tutorial) ORION.tutorial.fire('mekhari');
   showToast('Contrabbando: +' + MEKHARI_LOT + ' ' + tradeResLabel(resource));
@@ -6970,7 +6975,7 @@ function doMekhariLocate(stage) {
   const r = MK.buyLocate(g, civId);
   if (!r.ok) { showToast(r.reason || 'Acquisto rifiutato'); return; }
   const civ = (g.civs || []).filter(function (c) { return c.id === civId; })[0];
-  pushChronicle(ORION.time.currentDS(g) + ' — Intel Mekhari: localizzate le colonie di ' +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Intel Mekhari: localizzate le colonie di ' +
     (civ ? civ.name : 'una civiltà') + ' (' + r.revealed + ' sistemi · −' + r.repCost.toFixed(1) + ' reputazione).', 'system');
   if (ORION.tutorial) ORION.tutorial.fire('mekhari');
   showToast('Colonie localizzate' + (civ ? ' · ' + civ.name : ''));
@@ -6986,7 +6991,7 @@ function doMekhariProfile(stage) {
   const r = MK.buyProfile(g, civId);
   if (!r.ok) { showToast(r.reason || 'Acquisto rifiutato'); return; }
   const civ = (g.civs || []).filter(function (c) { return c.id === civId; })[0];
-  pushChronicle(ORION.time.currentDS(g) + ' — Intel Mekhari: profilo grigio su ' +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Intel Mekhari: profilo grigio su ' +
     (civ ? civ.name : 'una civiltà') + ' (fonte non verificata · −' + r.repCost.toFixed(1) + ' reputazione).', 'system');
   if (ORION.tutorial) ORION.tutorial.fire('mekhari');
   showToast('Profilo grigio acquisito' + (civ ? ' · ' + civ.name : ''));
@@ -7000,7 +7005,7 @@ function doMekhariRumor(stage) {
   if (!MK) return;
   const r = MK.buyRumor(g);
   if (!r.ok) { showToast(r.reason || 'Acquisto rifiutato'); return; }
-  pushChronicle(ORION.time.currentDS(g) + ' — Voci di galassia dai Mekhari: ' + r.added +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Voci di galassia dai Mekhari: ' + r.added +
     ' nuovi spunti (−' + r.repCost.toFixed(1) + ' reputazione).', 'system');
   if (ORION.tutorial) ORION.tutorial.fire('mekhari');
   showToast('Raccolte ' + r.added + ' voci di galassia');
@@ -7995,7 +8000,7 @@ function handleSiegeTribute(battleId, stage) {
     showToast(r.reason); return;
   }
   const extra = r.truceI ? ' Tregua di ' + r.truceI + ' ' + iU() + '.' : '';
-  pushChronicle(ORION.time.currentDS(g) + ' — Tributo pagato: assedio revocato su ' +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Tributo pagato: assedio revocato su ' +
     colonyNameFromKey(r.colonyKey) + '.' + extra, 'system');
   persistGame(g);
   renderFleetView(stage);
@@ -8019,14 +8024,13 @@ function handleEvacuate(colonyKey, stage) {
 }
 function _doEvacuate(colonyKey, stage) {
   const g = ORION.game;
-  const r = ORION.time.evacuateColony(g, colonyKey);
+  const r = ORION.warfare.evacuateColony(g, colonyKey);
   if (!r.ok) { showToast(r.reason || 'Evacuazione fallita'); return; }
   const parts = ['met', 'en', 'food', 'water'].filter(function (k) { return (r.recovered || {})[k] > 0; })
     .map(function (k) { return resGlyph(k) + ' ' + r.recovered[k]; });
-  pushChronicle(ORION.time.currentDS(g) + ' — Colonia evacuata: ' +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Colonia evacuata: ' +
     (parts.length ? 'recuperati ' + parts.join(' · ') + ' alla capitale' : 'nessuna risorsa recuperata') + '.', 'system');
   /* L'evacuazione può portare a 0 colonie → controlla la sconfitta. */
-  if (ORION.time.tick) { /* no-op: il controllo avviene al prossimo tick */ }
   persistGame(g);
   renderFleetView(stage);
   if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
@@ -8138,7 +8142,7 @@ function openRecallOverlay(stage) {
       const ord = (f.ownerColonyKey === S.destKey) ? { type: 'return' } : { type: 'move', toSysId: destSys };
       if (F.setOrder(g, f, ord).ok) n++;
     });
-    pushChronicle(ORION.time.currentDS(g) + ' — Richiamo flotte: <strong>' + n + '</strong> in rotta verso <strong>' +
+    pushChronicle(ORION.calendar.currentDS(g) + ' — Richiamo flotte: <strong>' + n + '</strong> in rotta verso <strong>' +
       escapeHtml(systemNameFromKey(g, S.destKey)) + '</strong>.', 'planet');
     persistGame(g);
     close();
@@ -8170,7 +8174,7 @@ function showDefeatModal() {
   const btn = node.querySelector('[data-defeat-menu]');
   if (btn) btn.addEventListener('click', function () {
     if (node.parentNode) node.parentNode.removeChild(node);
-    if (typeof stopTimerIfRunning === 'function') stopTimerIfRunning();
+    ORION.appLoop.stopTimerIfRunning();
     if (typeof showMainMenu === 'function') showMainMenu('home');
   });
 }
@@ -8215,7 +8219,7 @@ function showCrisisModal(crisisId) {
       const r = DP.resolveCrisis(g, crisisId, b.dataset.crisisChoice);
       if (!r.ok) { showToast(r.reason || 'Non riuscito'); return; }
       (r.events || []).forEach(function (ev) { chronicleEvent(ev); if (DP.recordMemoria) DP.recordMemoria(g, ev); });
-      pushChronicle(ORION.time.format(g.timeImpulsi) + ' — Crisi <strong>' + escapeHtml(c.title) + '</strong>: scelto "' + escapeHtml(r.label) + '".', 'civ');
+      pushChronicle(ORION.calendar.format(g.timeImpulsi) + ' — Crisi <strong>' + escapeHtml(c.title) + '</strong>: scelto "' + escapeHtml(r.label) + '".', 'civ');
       persistGame(g); close();
       renderLeftPanel();
       if (ORION._currentView === 'dispatch') { const st = document.querySelector('[data-view-stage]'); if (st) renderDispatchView(st); }
@@ -8231,7 +8235,7 @@ function showAnomalyRecapModal(events) {
   const g = ORION.game;
   if (!g || !events || !events.length) return;
   if (document.querySelector('[data-anomaly-recap]')) return; // niente doppioni
-  if (typeof stopPlay === 'function') stopPlay();              // pausa il tempo
+  ORION.appLoop.stopPlay();              // pausa il tempo
 
   const rows = events.map(function (ev) {
     const loot = ev.reward || {};
@@ -8652,7 +8656,7 @@ function renderCivView(stage) {
         const sys = (lb.sysId != null && lb.sysId >= 0 && g.galaxy.systems[lb.sysId]) ? g.galaxy.systems[lb.sysId].name : null;
         const verdict = lb.result === 'win' ? 'vittoria tua' : 'sconfitta tua';
         const where = sys ? ' a <strong>' + escapeHtml(sys) + '</strong>' : '';
-        const when = ORION.time ? ORION.time.format(lb.impulso) : '';
+        const when = ORION.calendar ? ORION.calendar.format(lb.impulso) : '';
         lastB = '<div class="civ-card__row civ-lastbattle civ-lastbattle--' + (lb.result === 'win' ? 'win' : 'loss') + '">' +
           '<span class="civ-card__k">Ultimo scontro</span><span>' + verdict + where +
           (when ? ' · <span class="civ-card__when">' + escapeHtml(when) + '</span>' : '') + '</span></div>';
@@ -9465,7 +9469,7 @@ function openWasteDealPicker(civ, civStage) {
   const r = T.openWasteDeal(g, civ.id, best);
   if (!r.ok) { showToast(r.reason); return; }
   const modLbl = r.deal.mode === 'sell' ? 'acquisto' : 'smaltimento a pagamento';
-  pushChronicle(ORION.time.currentDS(g) + ' — Contratto rifiuti con <strong>' + escapeHtml(civ.name) +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — Contratto rifiuti con <strong>' + escapeHtml(civ.name) +
     '</strong> (' + modLbl + ') da <strong>' + escapeHtml(systemNameFromKey(g, best)) + '</strong>.', 'civ');
   persistGame(g);
   if (civStage) renderCivView(civStage);
@@ -9552,7 +9556,7 @@ function openAgreementPicker(civ, civStage) {
       if (doBtn.disabled) return;
       const r = AG.propose(g, civ.id, colonyKey, giveRes, getRes, flow);
       if (!r.ok) { showToast(r.reason || 'Proposta rifiutata'); return; }
-      pushChronicle(ORION.time.currentDS(g) + ' — Accordo commerciale con <strong>' + escapeHtml(civ.name) + '</strong>: ' +
+      pushChronicle(ORION.calendar.currentDS(g) + ' — Accordo commerciale con <strong>' + escapeHtml(civ.name) + '</strong>: ' +
         flow + ' ' + tradeResLabel(giveRes) + '/' + iU() + ' ↔ ' + (Math.round(flow * r.agreement.ratio * 10) / 10) + ' ' + tradeResLabel(getRes) + '/' + iU() + '.', 'explore');
       if (ORION.tutorial) ORION.tutorial.fire('trade-ai');
       showToast('Accordo stipulato');
@@ -9906,7 +9910,7 @@ function openFleetManageInFlight() {
         const r = ORION.fleet.setOrder(g, f, { type: 'move', toSysId: sysId });
         if (r.ok) { maybeAutoRenameFleet(g, f, { type: 'move', toSysId: sysId }); ok++; } else fail++;
       });
-      if (ok) pushChronicle(ORION.time.currentDS(g) + ' — ' + ok + ' flotta/e convogliata/e verso <strong>' + escapeHtml(sysName(sysId)) + '</strong>.', 'explore');
+      if (ok) pushChronicle(ORION.calendar.currentDS(g) + ' — ' + ok + ' flotta/e convogliata/e verso <strong>' + escapeHtml(sysName(sysId)) + '</strong>.', 'explore');
       if (fail) showToast(fail + ' flotta/e non convogliabile/i (rotta o equipaggio).');
       M.selected = {};
       persistGame(g); render();
@@ -11436,7 +11440,7 @@ function openFleetDetail(fleetId, opts) {
       const r = ORION.fleet.reverseLeg(g, fleet);
       if (!r.ok) { showToast(r.reason || 'Inversione rifiutata'); return; }
       const backName = (g.galaxy.systems[r.to] || {}).name || ('Sistema ' + r.to);
-      pushChronicle(ORION.time.currentDS(g) + ' — <strong>' + escapeHtml(fleet.name) +
+      pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>' + escapeHtml(fleet.name) +
         '</strong> inverte rotta verso <strong>' + escapeHtml(backName) + '</strong> (' + r.etaImpulsi + ' ' + iU() + ').',
         'explore');
       persistGame(g);
@@ -11507,7 +11511,7 @@ function openFleetDetail(fleetId, opts) {
       b.addEventListener('click', function () {
         const r = ORION.commander.assignToFleet(g, fleet, b.dataset.offAssign);
         if (!r.ok) { showToast(r.reason || 'Assegnazione fallita'); return; }
-        pushChronicle(ORION.time.currentDS(g) + ' — <strong>★ ' + escapeHtml(r.commander.rank + ' ' + r.commander.name) +
+        pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>★ ' + escapeHtml(r.commander.rank + ' ' + r.commander.name) +
           '</strong> assume un ruolo su <strong>' + escapeHtml(fleet.name) + '</strong>.', 'figure');
         persistGame(g); render();
       });
@@ -11515,7 +11519,7 @@ function openFleetDetail(fleetId, opts) {
     host.querySelectorAll('[data-off-release]').forEach(function (b) {
       b.addEventListener('click', function () {
         ORION.commander.releaseFromFleet(g, fleet, b.dataset.offRelease);
-        pushChronicle(ORION.time.currentDS(g) + ' — Ufficiale sollevato dal comando di <strong>' + escapeHtml(fleet.name) + '</strong>.', 'figure');
+        pushChronicle(ORION.calendar.currentDS(g) + ' — Ufficiale sollevato dal comando di <strong>' + escapeHtml(fleet.name) + '</strong>.', 'figure');
         persistGame(g); render();
       });
     });
@@ -11621,7 +11625,7 @@ function renderPlanetPopolazioneTab(host, planet, colony) {
   // Calcolo crescita stimata per Impulso (visualizzazione).
   // Durante l'Insediamento (M06.5) il motore congela la crescita
   // (time.js processPopulation), quindi la stima dev'essere coerente: 0.
-  const CFG = ORION.time.CFG;
+  const CFG = ORION.simConfig.CFG;
   const scar = colony._scar;
   const settling = colony.phase === 'settling';
 
@@ -11739,7 +11743,7 @@ function renderPlanetPopolazioneTab(host, planet, colony) {
   }
 
   // Target classi suggerito dalle strutture
-  const tw = ORION.time.targetClassWeights(colony);
+  const tw = ORION.colonyPop.targetClassWeights(colony);
   let twSum = 0; Object.keys(tw).forEach(function (k) { twSum += tw[k]; });
   let targetHtml = '';
   if (twSum > 0) {
@@ -11807,8 +11811,8 @@ function rateGrid(rates, upkeep, colony) {
      morale di guerra) ai tassi grezzi di structureOutput. Prima la tab
      mostrava i tassi teorici → durante l'Insediamento "+5.98 prod" mentre la
      realtà era 5.98×0.5 ≈ 2.99 (e netto ≈ 0 con upkeep 3). */
-  const pf = (ORION.time && ORION.time.productionFactors)
-    ? ORION.time.productionFactors(ORION.game, colony)
+  const pf = (ORION.colonyEcon && ORION.colonyEcon.productionFactors)
+    ? ORION.colonyEcon.productionFactors(ORION.game, colony)
     : { prodMul: 1, popFood: 0, popWater: 0, popMet: 0, popEn: 0, crewFood: 0, crewWater: 0 };
   /* Decisione utente (2026-06-15): il flusso delle rotte commerciali deve
      pesare nel saldo. + in entrata sulla destinazione, − in uscita sulla
@@ -12191,316 +12195,22 @@ function initPrefsControls() {
 }
 
 /* ---------------------------------------------------------------------
-   M05 — Controllo del tempo (GDD §4.3)
-   Decisione #31: l'utente non clicca più "+N Impulsi" — accende il timer
-   (▶) e il tempo scorre automaticamente, con auto-pausa su ogni evento
-   notevole (decisione #31 trigger list). Il loop discreto Impulso-per-
-   Impulso (M05) NON è toccato: l'auto-advance chiama runAdvance(1) per
-   tick — il determinismo (decisione #5/#22) resta intatto.
+   M05 — Controllo del tempo (GDD §4.3, decisione #31)
+   Il ciclo di gioco (timer, velocità, runAdvance, auto-pausa, autosave a
+   ogni Impulso) vive in js/app-loop.js (ORION.appLoop, passo D2a). Qui
+   restano solo l'aggancio dei controlli e il loro disegno.
    --------------------------------------------------------------------- */
-const PLAY_LEVELS = [0.5, 1, 2, 4, 8, 16, 32];   // 7 livelli #31
-const PLAY_BASE_SEC = 30;                         // 1× = 30 secondi reali / Ι
-const PLAY_ANIM_THRESHOLD = 3.0;                  // animazione DS sotto 3s/Ι disattivata
-const PLAY_DEFAULT_LEVEL = 1;                     // default: 1× (30s/Ι)
-const PLAY_LS_LEVEL  = 'orion.playSpeed';
-const PLAY_LS_PAUSES = 'orion.autopause';
-const DEFAULT_AUTOPAUSE = {
-  'build-done': true, 'demolish-done': true, 'downgrade-done': true, 'colony-done': true, 'scan-done': true,
-  'scarcity': true, 'scarcity-recover': true, 'pop-loss': true,
-  /* Sovraffollamento (decisione #37bis, reso esplicito 2026-06-20):
-     l'entrata in sovraffollamento è un nudge — non blocca, ma vale far
-     vedere all'utente che la crescita pop sta venendo schiacciata. Default
-     OFF (non interrompe il tempo); compare in cronaca e badge tab. Solo
-     per colonie "che vogliono crescere" (mondi-giardino o con Centro
-     Abitativo costruito), per non spammare sui mondi-fabbrica. Il rientro
-     è buona notizia → OFF anche lui. */
-  'pop-crowd': false, 'pop-crowd-recover': false,
-  /* Decisione #48 (Fase 0): la saturazione rifiuti (saturo/critico) merita
-     una pausa — è il nudge per agire prima del deperimento. Il rientro è
-     buona notizia, non interrompe. */
-  'waste': true, 'waste-recover': false,
-  'victory': true, 'settle-stage': true, 'settle-done': true,
-  /* M07 (decisione #37): pausa solo su esiti notevoli. Non su launch
-     (azione utente), né su ship-built/crew-formed (frequenti). */
-  'expedition-arrived': true, 'expedition-ship-lost': true, 'expedition-discovery': true,
-  /* Decisione #41: cronaca info quando una nave rientra a porto saturo
-     (in orbita parcheggio). Default OFF: è un'informazione, non un evento
-     critico. L'utente può accenderla dall'overlay. */
-  'expedition-dock-overflow': false,
-  /* M07.1 (decisione #40): le 2 segnalazioni urgenti del Governatore
-     si auto-pausano (carenze in arrivo e coda ferma da troppo); le 3
-     strategiche (slot liberi, pop vicina al tetto, veterani inattivi)
-     restano in cronaca senza interrompere il gioco. L'utente può
-     spegnere ognuna dall'overlay di pausa. */
-  'gov-supply-falling': true, 'gov-queue-empty': true,
-  'gov-slots-idle': false, 'gov-pop-near-cap': false, 'gov-veterans-idle': false,
-  /* M07.1 Tier 2 (decisione #59): azioni del Governatore (build/espande).
-     Default OFF: frequenti/atmosferiche, visibili in cronaca + log dedicato. */
-  'gov-build-started': false, 'gov-expand-started': false, 'gov-asset-started': false,
-  /* M14 Fase B1 (#77): figure di colonia. Emergenza notevole (ON), rank OFF. */
-  'colony-figure-emerged': true, 'colony-figure-ranked': false,
-  /* M14 Fase B2 (#78): Consiglio della Civiltà. Consigli OFF (non allarmi);
-     la proposta da approvare ferma il tempo (ON); l'azione autonoma OFF. */
-  'council-advice': false, 'council-proposal': true, 'council-acted': false,
-  /* M14 Fase B3 (#79): costituzione notevole (ON); luminare/successione/
-     congedo sono atmosferici (OFF). */
-  'council-constituted': true, 'luminary-emerged': false,
-  'council-succession': false, 'figure-retired': false,
-  /* M18 bridge: figura persa con colonia (notevole), congedo onorato
-     (atmosferico). Entrambi influenzano reputazione (−3/+2). */
-  'figure-lost': true, 'figure-retired-honored': false,
-  /* M08 Fase A (decisione #42): arrivo flotta + rotta completata + scoperta
-     fortuita auto-pausano (esiti notevoli). Il launch è azione utente,
-     non sorpresa. Hop intermedi mai. */
-  'fleet-arrived': true, 'fleet-route-complete': true, 'fleet-discovery': true,
-  'fleet-launched': false, 'fleet-leg-hop': false,
-  /* M15 — varo di una nave capitale: evento notevole (auto-pausa ON). Le
-     navi piccole restano silenziose (ship-built non listata = OFF). */
-  'capital-built': true,
-  /* M16 (decisione #81): stazioni spaziali. Costruzione/potenziamento e
-     attacco/distruzione sono notevoli (ON); l'isolamento è un nudge a
-     rifornire (ON); il rifornimento ripristinato è buona notizia (OFF). */
-  'station-built': true, 'station-upgraded': true, 'station-attacked': true,
-  'station-destroyed': true, 'station-isolated': true, 'station-resupplied': false,
-  /* M16 Fase B (#81): cattura/riconquista di una stazione — eventi notevoli. */
-  'station-captured': true, 'station-retaken': true,
-  /* Decisione #69: viveri. L'avviso e l'esaurimento auto-pausano (finestra
-     per reagire); il rifornimento no (è una buona notizia di routine). */
-  'fleet-supply-low': true, 'fleet-supply-critical': true, 'fleet-resupplied': false,
-  /* Decisione intra-sistema: minaccia sopra una flotta in garrison.
-     Default ON — l'utente decide il da farsi (Ingaggia/Ritira/Resta). */
-  'garrison-threat-detected': true,
-  /* M17 Fase A (decisione #83): Dispacci & Missioni. L'offerta è
-     un'opportunità non bloccante (OFF, vive nel pannello Dispacci);
-     gli esiti done/failed sono notevoli (ON); scadenza/void OFF. */
-  'dispatch-offered': false, 'dispatch-done': true, 'dispatch-failed': true,
-  'dispatch-expired': false, 'dispatch-void': false,
-  /* M17 Fase B (#83): contractor Mekhari risolto — notevole (covo sgominato). */
-  'mekhari-contract-done': true,
-  /* M17 Fase C (#83): crisi a scelte → ferma il tempo (serve decidere).
-     Reliquia trovata: la pausa + il resoconto li gestisce il popup dedicato
-     (showAnomalyRecapModal in runAdvance), quindi OFF qui per non duplicare
-     l'overlay generico. Giacimento esausto = atmosferico (OFF). */
-  'crisis-raised': true, 'crisis-lapsed': true, 'anomaly-relic-found': false, 'anomaly-depleted': false,
-  /* M18: soglie di stabilità — attraversare un livello peggiore di ICG
-     (Crisi/Collasso) auto-pausa (decisione utente: l'utente deve sapere);
-     soglie di Reputazione no (è un'informazione, non un'emergenza). */
-  'icg-threshold': true, 'rep-threshold': false,
-  /* FSP §17.7: contatto/scansione/controllo atmosferici (OFF); rivelazione
-     dell'effetto è la commit significativa (ON). */
-  'fsp-contact': false, 'fsp-scanned': false, 'fsp-revealed': true, 'fsp-claimed': false, 'fsp-lost': true,
-  /* Campo di prossimità (richiesta utente 2026-06-29): nudge ambientale, minore → OFF. */
-  'fsp-ambient': false,
-  /* Fase B (decisione #46): tappa intermedia raggiunta. Default OFF —
-     non interrompiamo a ogni waypoint, può essere una rotta lunga. L'arrivo
-     finale e la `route-complete` continuano a fermare il tempo. */
-  'fleet-waypoint-reached': false,
-  /* Decisione #43 (M07.2): nascita di un Comandante nominato — evento
-     narrativo forte (nuova figura giocabile), auto-pausa di default. */
-  'commander-promoted': true,
-  /* M14 (#75): salita di rango della figura — atmosferico, non interrompe. */
-  'commander-ranked': false,
-  /* Decisione #45: eventi rari capitale di gruppo, sempre notevoli. */
-  'capital-declared': true,
-  'capital-transition-end': true,
-  'capital-decommissioned': true,
-  /* M10 Fase A (decisione #47): primo contatto, caduta e nascita di una
-     civiltà sono notevoli → auto-pausa ON. Espansioni/guerre/razzie sono
-     "voci di cronaca" atmosferiche e frequenti → OFF (niente interruzioni). */
-  /* M10 Fase B punto 2 (decisione #52 §13.10): "Avvistata" è il grado
-     atmosferico che precede il primo contatto. OFF di default — basta che
-     compaia in cronaca senza interrompere; il vero contatto (`civ-contact`)
-     resta auto-pausa ON. */
-  'civ-spotted': true,
-  'civ-contact': true,
-  'civ-intel-upgraded': true,
-  'espionage-result': true,
-  'pirate-nest-recon': false,
-  'civ-fallen': true,
-  'civ-emerged': true,
-  /* M18.x (richiesta utente 2026-06-18): flotte ambientali AI. Il
-     rilevamento generico è atmosferico (OFF, niente interruzioni);
-     l'avvicinamento a una colonia e la scaramuccia sono notevoli (ON). */
-  'aifleet-detected': false,
-  'aifleet-approach': true,
-  /* Incrocio della TUA flotta con una flotta altrui: momento + info → pausa
-     (richiesta utente 2026-06-20). È raro (serve la co-locazione/stesso tratto
-     con una tua flotta), quindi non è invasivo. */
-  'aifleet-crossed': true,
-  'aifleet-hostile-encounter': true,
-  'aifleet-skirmish': true,
-  'aifleet-destroyed': true,
-  /* Aggressione a flotta neutrale: è un atto DELIBERATO del giocatore
-     (come le proposte diplomatiche, decisione #51) → niente auto-pausa;
-     il fallout è raccontato in cronaca. */
-  'aifleet-aggression': false,
-  'follow-lost': false,
-  'civ-expand': false,
-  'civ-war': false,
-  'civ-battle': false,
-  'pirate-raid': false,
-  /* M10 Fase E: covo sgominato = notevole (ON); raid parziale OFF (frequente).
-     Raider in arrivo + esito = notevoli (la tua flotta è sotto attacco). */
-  'pirate-cleared': true,
-  'pirate-raid-won': false,
-  'raider-inbound': true,
-  'raider-hit': true,
-  'raider-fizzle': false,
-  /* M09 Fase A (decisione #49): il combattimento è notevole → auto-pausa ON.
-     L'incursione inbound è il PREAVVISO; l'assedio si auto-pausa a ogni round
-     per dare la finestra di reazione (rinforza/ritira/tributo). */
-  'incursion-inbound': true,
-  'siege-begin': true,
-  'siege-round': true,
-  'siege-end': true,
-  'battle-skirmish': true,
-  'colony-looted': true,
-  /* M09 Fase B: la spirale C — perdita/conquista di colonie, esilio,
-     imboscata in rotta: tutti notevoli → auto-pausa ON. */
-  'colony-conquered': true,
-  'colony-razed': true,
-  'empire-fallen': true,
-  'fleet-intercepted': true,
-  /* M11 Fase A (decisione #51): le transizioni diplomatiche sono atti
-     dell'utente (proposte) → niente auto-pausa sulle proprie azioni. La
-     scadenza di una tregua → guerra è invece una sorpresa rilevante. */
-  'diplo-war': false, 'diplo-peace': false, 'diplo-alliance': false,
-  'diplo-alliance-broken': false, 'diplo-rejected': false,
-  'diplo-truce-expired': true,
-  /* M11 Fase B parziale: dispacci AI proattivi e occupazioni di sistemi.
-     Le offerte AI sono SORPRESE rilevanti (finestra di tempo per rispondere)
-     → auto-pausa ON. Scadenza/rifiuto sono atmosferici → OFF. L'occupazione
-     di un sistema AI è un atto geopolitico forte → ON. */
-  'diplo-offer': true,
-  'diplo-offer-expired': false,
-  'diplo-offer-rejected': false,
-  /* M11 Fase B piena (decisione #94): controfferte, ultimatum, tradimenti,
-     trattati di passaggio. Tutti gli eventi che richiedono una decisione del
-     giocatore o segnano una transizione forte = auto-pausa ON. Le rotture
-     automatiche (passage-broken per guerra) = OFF (sono conseguenze, già
-     coperte dall'evento principale). */
-  'diplo-counter': true,
-  'diplo-ultimatum': true,
-  'diplo-ultimatum-paid': false,
-  'diplo-ultimatum-refused': true,
-  'diplo-ultimatum-expired': true,
-  'diplo-betrayal-warning': true,
-  'diplo-betrayed': true,
-  'diplo-betrayal-defused': false,
-  'diplo-passage': false,
-  'diplo-passage-broken': false,
-  /* M11 (decisione #95): vassallaggio + aiuto-ad-alleato. Sottomissione/
-     affrancamento/ribellione = transizioni forti (auto-pausa ON). Tributo
-     periodico e rotture automatiche = atmosferici (OFF). Distress (la AI
-     ti chiede aiuto) = richiede decisione → auto-pausa ON. Aided/ignored/
-     rejected = conseguenze già coperte dall'azione = OFF. */
-  'diplo-vassal': true,
-  'diplo-vassal-released': true,
-  'diplo-vassal-rebel': true,
-  'diplo-vassal-broken': false,
-  'diplo-vassal-tribute': false,
-  'diplo-distress': true,
-  'diplo-distress-aided': false,
-  'diplo-distress-ignored': false,
-  'diplo-distress-rejected': false,
-  /* M13 B-2 (decisione #93): rimossa la "occupazione di sistema" — sostituita
-     dal PRESIDIO MILITARE (presenza flotta dichiarata). */
-  'garrison-declared': true,
-  'garrison-compromised': true,
-  'garrison-restored': false,
-  'garrison-lapsed': true,
-  'garrison-released': false,
-  /* Cattura tech (#93): bottino dati dopo vittoria contro civ avanzata. */
-  'tech-captured': true,
-  'tech-reaction': false,
-  /* M10 Fase B (decisione #52 §13.6/§13.8): la coesione di sistema è
-     atmosferica (consorzio locale che si forma o si scioglie ai confini) →
-     OFF di default. Le federazioni emergenti, invece, sono eventi geopolitici
-     forti (nuova entità composita o sua rottura) → ON. */
-  'system-cohesion-formed': false,
-  'cohesion-attack-backlash': false,
-  'system-cohesion-broken': false,
-  'federation-formed': true,
-  'federation-broken': true,
-  /* M13 Fase A (decisione #57): completamento di una ricerca — momento
-     notevole (sblocca strutture/effetti), auto-pausa ON. */
-  'research-complete': true,
-  /* M12 Fase A1 (decisione #53): eventi commercio. Tutti OFF di default —
-     frequenti/atmosferici e recovery-friendly (le interruzioni rotta
-     ripartono da sole). L'utente può accenderli dall'overlay. */
-  'mercantile-built': false, 'mercantile-promoted': false,
-  'trade-route-interrupted': false, 'trade-route-resumed': false,
-  'trade-route-closed': false,
-  /* §15.7 (Fase B): razzia sulla rotta = frequente/atmosferica → OFF; la
-     perdita del mercantile è notevole → ON. */
-  'trade-raid': false, 'trade-mercantile-lost': true,
-  /* M12 Fase A2 (§15.3): accordi commerciali AI. Tutti OFF (atmosferici,
-     recovery-friendly: le sospensioni riprendono da sole). */
-  'agreement-suspended': false, 'agreement-resumed': false, 'agreement-ended': false,
-  /* #48 Fase 2b: export rifiuti — auto-chiusura atmosferica. */
-  'waste-deal-closed': false,
-  /* Decisione #66: fasi della nave coloniale. L'orbit phase è breve e
-     scenografica → OFF. Foundation start è atmosferico (la colonia
-     "in arrivo" appare già in UI) → OFF. Failure (colonia perduta) è
-     notevole → ON. La fine della foundation emette `colony-done` che è
-     già auto-pausa ON. */
-  'fleet-colonize-orbit': false,
-  'fleet-colonize-foundation': false,
-  'fleet-colonize-failed': true
-};
-
-ORION.timer = {
-  playing: false,
-  level: PLAY_DEFAULT_LEVEL,
-  intervalId: null,
-  rafId: null,
-  lastTickReal: 0,        // performance.now() dell'ultimo tick (per interpolazione)
-  pauses: null            // caricato da localStorage
-};
-
-function loadTimerPrefs() {
-  try {
-    const lv = parseFloat(localStorage.getItem(PLAY_LS_LEVEL));
-    if (lv && PLAY_LEVELS.indexOf(lv) >= 0) ORION.timer.level = lv;
-    const ap = localStorage.getItem(PLAY_LS_PAUSES);
-    ORION.timer.pauses = ap ? Object.assign({}, DEFAULT_AUTOPAUSE, JSON.parse(ap))
-                            : Object.assign({}, DEFAULT_AUTOPAUSE);
-  } catch (_) {
-    ORION.timer.pauses = Object.assign({}, DEFAULT_AUTOPAUSE);
-  }
-}
-function saveTimerPrefs() {
-  try {
-    localStorage.setItem(PLAY_LS_LEVEL, String(ORION.timer.level));
-    localStorage.setItem(PLAY_LS_PAUSES, JSON.stringify(ORION.timer.pauses));
-  } catch (_) { /* private mode */ }
-}
-
-function secPerImpulse(level) {
-  /* 1× = 30s/Ι, gli altri livelli scalano linearmente: secPerI = 30/level */
-  return PLAY_BASE_SEC / (level || 1);
-}
-function timerLabel() {
-  const l = ORION.timer.level;
-  const s = secPerImpulse(l);
-  /* Arrotondamento a intero: la precisione esatta non conta, l'utente
-     vede il ritmo (60/30/15/8/4/2/1 sui 7 livelli). Min 1s per non
-     mostrare "0s" a velocità estreme. */
-  const sStr = Math.max(1, Math.round(s)) + 's';
-  return l + '× · ' + sStr + '/Ι';
-}
-
 function initTimeControls() {
-  loadTimerPrefs();
+  ORION.appLoop.loadTimerPrefs();
   document.addEventListener('click', function (e) {
     const btn = e.target.closest && e.target.closest('[data-action]');
     if (!btn) return;
     const act = btn.dataset.action;
-    if (act === 'play-toggle')      togglePlay();
-    else if (act === 'play-faster') changeSpeed(+1);
-    else if (act === 'play-slower') changeSpeed(-1);
-    else if (act === 'play-step')   { stopPlay(); manualAdvance(1); }
-    else if (act === 'advance-to-event') { stopPlay(); manualAdvance(null); }
+    if (act === 'play-toggle')      ORION.appLoop.togglePlay();
+    else if (act === 'play-faster') ORION.appLoop.changeSpeed(+1);
+    else if (act === 'play-slower') ORION.appLoop.changeSpeed(-1);
+    else if (act === 'play-step')   { ORION.appLoop.stopPlay(); ORION.appLoop.manualAdvance(1); }
+    else if (act === 'advance-to-event') { ORION.appLoop.stopPlay(); ORION.appLoop.manualAdvance(null); }
   });
   /* Shortcuts globali (decisione #31): Space play/pause · → singolo Ι ·
      E prossimo evento. Ignorati su input/textarea.
@@ -12509,110 +12219,12 @@ function initTimeControls() {
     if (!ORION.game) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     if (e.target.isContentEditable) return;
-    if (e.key === ' ') { e.preventDefault(); togglePlay(); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); stopPlay(); manualAdvance(1); }
-    else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); stopPlay(); manualAdvance(null); }
+    if (e.key === ' ') { e.preventDefault(); ORION.appLoop.togglePlay(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); ORION.appLoop.stopPlay(); ORION.appLoop.manualAdvance(1); }
+    else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); ORION.appLoop.stopPlay(); ORION.appLoop.manualAdvance(null); }
   });
   renderTimeControls();
   updateTimeControlsHint();
-}
-
-function changeSpeed(delta) {
-  const idx = PLAY_LEVELS.indexOf(ORION.timer.level);
-  const next = Math.max(0, Math.min(PLAY_LEVELS.length - 1, (idx < 0 ? 1 : idx) + delta));
-  ORION.timer.level = PLAY_LEVELS[next];
-  saveTimerPrefs();
-  if (ORION.timer.playing) { stopPlay(); startPlay(); }   // riallinea l'intervallo
-  renderTimeControls();
-}
-
-function togglePlay() {
-  if (!ORION.game) return;
-  if (ORION.timer.playing) stopPlay(); else startPlay();
-}
-function startPlay() {
-  if (!ORION.game || ORION.timer.playing) return;
-  ORION.timer.playing = true;
-  ORION.timer.lastTickReal = performance.now();
-  const ms = Math.max(100, secPerImpulse(ORION.timer.level) * 1000);
-  ORION.timer.intervalId = setInterval(playTick, ms);
-  startDateInterpolation();
-  renderTimeControls();
-}
-function stopPlay() {
-  if (!ORION.timer.playing) return;
-  ORION.timer.playing = false;
-  if (ORION.timer.intervalId) { clearInterval(ORION.timer.intervalId); ORION.timer.intervalId = null; }
-  stopDateInterpolation();
-  renderTimeControls();
-  /* Snap finale alla DS reale (interpolazione spenta) */
-  if (ORION.game) setHudDate(ORION.time.currentDS(ORION.game));
-}
-function playTick() {
-  if (!ORION.game) { stopPlay(); return; }
-  ORION.timer.lastTickReal = performance.now();
-  /* Avanza 1 Ι: stesso loop di `runAdvance(1)`, ma controlliamo gli eventi
-     per decidere se l'utente vuole essere fermato. */
-  const res = runAdvance(1);
-  if (ORION.cinematics && res) ORION.cinematics.onEvents(res.events);
-  if (res && res.events) {
-    /* Assedio: auto-pausa + navigazione alla sottopagina dettaglio
-       (decisione utente 2026-06-20). Quando scatta, sostituisce l'overlay
-       generico — la pagina dettaglio è il feedback ricco del round. */
-    const siegeHandled = maybeAutoOpenSiege(res.events);
-    if (siegeHandled) {
-      stopPlay();
-    } else if (shouldAutoPause(res.events)) {
-      stopPlay();
-      showEventOverlay(res.events);
-    }
-  }
-}
-/* Avanzamento manuale (pulsante +1 Ι · → · "Prossimo evento" · E):
-   stesso loop di playTick ma SENZA il timer. Mostra l'overlay degli
-   eventi notevoli (decisione #31) anche quando si scorre a mano un
-   singolo Impulso → l'utente si accorge di cosa è successo in quell'Ι. */
-function manualAdvance(impulsi) {
-  const res = runAdvance(impulsi);
-  if (ORION.cinematics && res) ORION.cinematics.onEvents(res.events);
-  if (res && res.events) {
-    const siegeHandled = maybeAutoOpenSiege(res.events);
-    if (!siegeHandled && shouldAutoPause(res.events)) {
-      showEventOverlay(res.events);
-    }
-  }
-  return res;
-}
-function shouldAutoPause(events) {
-  if (!events || !events.length) return false;
-  const prefs = ORION.timer.pauses || DEFAULT_AUTOPAUSE;
-  for (let i = 0; i < events.length; i++) {
-    if (prefs[events[i].kind]) return true;
-  }
-  return false;
-}
-
-/* Animazione B (decisione #31): tra un tick e l'altro, la DS in HUD
-   scorre liscia con requestAnimationFrame. Disattivata sotto 3s/Ι. */
-function startDateInterpolation() {
-  stopDateInterpolation();
-  if (secPerImpulse(ORION.timer.level) < PLAY_ANIM_THRESHOLD) return;
-  function frame() {
-    if (!ORION.timer.playing) return;
-    const g = ORION.game;
-    if (!g) return;
-    const ms = secPerImpulse(ORION.timer.level) * 1000;
-    const elapsed = performance.now() - ORION.timer.lastTickReal;
-    const frac = Math.max(0, Math.min(0.999, elapsed / ms));
-    const base = g.timeImpulsi || 0;
-    /* mostra l'Ι "in transito": la cifra Ι scorre verso la successiva */
-    setHudDate(ORION.time.format(base + Math.floor(frac), 'compact'));
-    ORION.timer.rafId = requestAnimationFrame(frame);
-  }
-  ORION.timer.rafId = requestAnimationFrame(frame);
-}
-function stopDateInterpolation() {
-  if (ORION.timer.rafId) { cancelAnimationFrame(ORION.timer.rafId); ORION.timer.rafId = null; }
 }
 
 /* ---------------------------------------------------------------
@@ -12697,9 +12309,10 @@ function renderTimeControls() {
   const playSvg  = uiIcon(playing ? 'pause' : 'play', 'cyan');
   const stepSvg  = uiIcon('step', 'cyan');
   const eventSvg = uiIcon('skipNext', 'gold');
-  const label = timerLabel();
-  const idx = PLAY_LEVELS.indexOf(ORION.timer.level);
-  const atMin = idx <= 0, atMax = idx >= PLAY_LEVELS.length - 1;
+  const label = ORION.appLoop.timerLabel();
+  const LEVELS = ORION.appLoop.PLAY_LEVELS;
+  const idx = LEVELS.indexOf(ORION.timer.level);
+  const atMin = idx <= 0, atMax = idx >= LEVELS.length - 1;
   host.innerHTML =
     '<button class="btn btn--mini btn--play-step" data-action="play-slower" type="button"' +
     (atMin ? ' disabled' : '') + ' title="Rallenta (-)">−</button>' +
@@ -12726,7 +12339,7 @@ function showEventOverlay(events) {
   if (!host || !events || !events.length) return;
   /* Mostra solo gli eventi che hanno fatto scattare la pausa (quelli con
      pref true). Riusa le stringhe della cronaca per coerenza. */
-  const prefs = ORION.timer.pauses || DEFAULT_AUTOPAUSE;
+  const prefs = ORION.timer.pauses || ORION.appLoop.DEFAULT_AUTOPAUSE;
   const triggered = events.filter(function (e) { return prefs[e.kind]; });
   const KIND_LABELS = {
     'build-done': 'Completamento struttura',
@@ -12934,7 +12547,7 @@ function showEventOverlay(events) {
   host.querySelector('[data-action="event-resume"]').addEventListener('click', function () {
     applyEventOverlayPrefs(host);
     hideEventOverlay();
-    startPlay();
+    ORION.appLoop.startPlay();
   });
   host.querySelector('[data-action="event-close"]').addEventListener('click', function () {
     applyEventOverlayPrefs(host);
@@ -12945,86 +12558,13 @@ function applyEventOverlayPrefs(host) {
   host.querySelectorAll('input[data-pause-kind]').forEach(function (cb) {
     if (cb.checked) ORION.timer.pauses[cb.dataset.pauseKind] = false;
   });
-  saveTimerPrefs();
+  ORION.appLoop.saveTimerPrefs();
 }
 function hideEventOverlay() {
   const host = document.querySelector('[data-bind="event-overlay"]');
   if (host) { host.hidden = true; host.innerHTML = ''; }
 }
 
-/* Esegue un avanzamento, traduce gli eventi in cronaca, aggiorna HUD/UI.
-   Ritorna { events, impulsi } per consentire all'auto-advance di valutare
-   gli eventi e decidere se fermarsi (decisione #31). */
-function runAdvance(impulsi) {
-  const g = ORION.game;
-  if (!g) return null;
-  /* M06.6: tutorial — primo avanzamento del tempo. */
-  if (ORION.tutorial) ORION.tutorial.fire('advance');
-  const before = g.timeImpulsi || 0;
-  const res = (impulsi == null) ? ORION.time.advanceToNextEvent(g) : ORION.time.advance(g, impulsi);
-  const after = g.timeImpulsi || 0;
-  if (after === before) return res;
-
-  let crisisToOpen = null;
-  const relicRecap = [];
-  if (res.events && res.events.length) {
-    res.events.forEach(function (ev) {
-      chronicleEvent(ev);
-      /* Memoria Storica: ora registrata dentro time.advance (simulazione). */
-      if (ev.kind === 'crisis-raised') crisisToOpen = ev.crisisId;
-      if (ev.kind === 'anomaly-relic-found') relicRecap.push(ev);
-    });
-  }
-  /* M17 Fase C: una crisi appena sollevata apre il modale a scelte. */
-  if (crisisToOpen) showCrisisModal(crisisToOpen);
-  /* M17 Fase C: fine esplorazione anomalia → pausa + popup di resoconto. */
-  if (relicRecap.length) showAnomalyRecapModal(relicRecap);
-  setHudDate(ORION.time.currentDS(g));
-  /* La pulse marca lo "snap a fine batch" (decisione M05). In auto-advance
-     a 1 Ι/tick farebbe lampeggiare a ogni step — invadente. La saltiamo
-     se il timer sta girando e l'animazione DS è attiva (sopra 3s/Ι). */
-  const skipPulse = ORION.timer && ORION.timer.playing &&
-                    secPerImpulse(ORION.timer.level) >= PLAY_ANIM_THRESHOLD;
-  if (!skipPulse) pulseHud();
-  /* M07.3 (decisione #62): un rilevamento di telemetria per batch, prima
-     del refresh dell'HUD (così la Dashboard mostra l'ultimo punto). */
-  sampleEmpireTelemetry();
-  updateGlobalResourceHud();
-  if (ORION.openPlanetKey) updatePlanetUI();
-  /* Decisione utente: ridisegna la vista Sistema così i marker flotta
-     (incl. spostamenti intra-sistema) si muovono col tempo. */
-  if (ORION.systemView && ORION.systemView.requestRender) ORION.systemView.requestRender();
-  /* Reattività della Plancia sx (richiesta utente 2026-06-19): il roster
-     (flotte nuove/spostate, viveri/usura, ordine in corso) deve aggiornarsi
-     Impulso per Impulso, non solo cambiando vista. Ridisegniamo preservando
-     lo scroll per non far "saltare" la lista in auto-advance. */
-  if (typeof renderLeftPanel === 'function') {
-    const lp = document.querySelector('[data-bind="left-panel"]');
-    const st = lp ? lp.scrollTop : 0;
-    try { renderLeftPanel(); } catch (_) { /* niente */ }
-    if (lp) lp.scrollTop = st;
-  }
-  /* La vista Diplomazia/Civiltà si auto-aggiorna Impulso per Impulso (nuove
-     civ rilevate, intel che sale, disposizione) senza dover ri-navigare
-     (richiesta utente 2026-06-20). */
-  if (ORION._currentView === 'civ') {
-    const cst = document.querySelector('[data-view-stage]');
-    if (cst) { const sc = cst.scrollTop; try { renderCivView(cst); } catch (_) { /* niente */ } cst.scrollTop = sc; }
-  }
-  /* Stessa reattività per le sotto-viste Economia: anomalie in raccolta,
-     flussi e saldi cambiano Impulso per Impulso (richiesta utente 2026-06-19). */
-  if (typeof ORION._currentView === 'string' && ORION._currentView.indexOf('econ-') === 0) {
-    const est = document.querySelector('[data-view-stage]');
-    if (est) { const sc = est.scrollTop; try { refreshActiveTradeView(est); } catch (_) { /* niente */ } est.scrollTop = sc; }
-  }
-  updateTimeControlsHint();
-  persistGame(g);
-  /* Rilancia l'animazione DS dal tick corrente (ricomincia da Ι appena maturato) */
-  if (ORION.timer && ORION.timer.playing) {
-    ORION.timer.lastTickReal = performance.now();
-  }
-  return res;
-}
 
 function chronicleEvent(ev) {
   /* Cronaca a 2 sezioni (Galassia/Colonie): il rumore di routine
@@ -13048,7 +12588,7 @@ function chronicleEvent(ev) {
   }
 }
 function _chronicleEventBody(ev) {
-  const ds = ORION.time.format(ev.impulso);
+  const ds = ORION.calendar.format(ev.impulso);
   const pname = (ev.planet && ev.planet.name) || '—';
   // Decisione #26: aggiungiamo il tag di appartenenza accanto al nome
   // del pianeta nelle voci di cronaca, così "Zaffiro" diventa subito
@@ -14071,7 +13611,7 @@ function updateTimeControlsHint() {
   const delta = document.querySelector('[data-bind="event-delta"]');
   if (!delta) return;
   const n = ORION.time.nextEventImpulsi(g);
-  delta.textContent = '+' + ORION.time.format(n, 'duration');
+  delta.textContent = '+' + ORION.calendar.format(n, 'duration');
 }
 
 /* Pulse rapida sui valori HUD per segnalare l'aggiornamento. */
@@ -14125,7 +13665,7 @@ function sampleEmpireTelemetry() {
     /* Refactor 2026-06-09: telemetria pop in LIVELLI (unità) invece di persone.
        Sparkline mostra crescita unità (1, 2, 3, … 12). */
     const levels = ORION.planet.popUnits(c) || 0;
-    const morale = ORION.time.colonyMorale ? ORION.time.colonyMorale(g, c) : 1;
+    const morale = ORION.colonyPop.colonyMorale ? ORION.colonyPop.colonyMorale(g, c) : 1;
     const stock = (c.stock.met || 0) + (c.stock.en || 0) + (c.stock.food || 0) + (c.stock.water || 0);
     push(t.pop, levels); push(t.morale, morale); push(t.stock, stock);
   });
@@ -14154,7 +13694,7 @@ function buildEmpireState() {
   const cards = [];
   if (!g) return { cards: cards, summary: {} };
   const dxKey = resolveDxColonyKey();
-  const CFG = ORION.time && ORION.time.CFG;
+  const CFG = ORION.simConfig && ORION.simConfig.CFG;
   let alertCount = 0, totalPeople = 0;
 
   myColonyKeys().forEach(function (k) {
@@ -14194,14 +13734,14 @@ function buildEmpireState() {
     const dev = Math.round(ORION.planet.popMaturity(c, planet) * 100);
 
     /* Morale (helper puro). */
-    const morale = ORION.time.colonyMorale ? ORION.time.colonyMorale(g, c) : 1;
+    const morale = ORION.colonyPop.colonyMorale ? ORION.colonyPop.colonyMorale(g, c) : 1;
     const moraleState = morale >= 0.9 ? 'ok' : morale >= 0.65 ? 'low' : 'crit';
 
     /* Scorte totali + saldo netto/Ι REALE (incluso drenaggio pop + malus
        temporanei come nel deck e nella tab Risorse — productionFactors). */
     const out = ORION.planet.structureOutput(c, planet, g);
-    const pf = (ORION.time && ORION.time.productionFactors)
-      ? ORION.time.productionFactors(g, c)
+    const pf = (ORION.colonyEcon && ORION.colonyEcon.productionFactors)
+      ? ORION.colonyEcon.productionFactors(g, c)
       : { prodMul: 1, popFood: 0, popWater: 0, popMet: 0, popEn: 0, crewFood: 0, crewWater: 0 };
     /* Bilanciamento 2026-06-16: include manutenzione flotta met/en al porto,
        allineato a processProduction (drenaggio reale del tick). */
@@ -15491,15 +15031,15 @@ function renderContextActionBar(ctx) {
           } catch (_) { /* fallback */ }
           let line;
           if (best.kind === 'intra') {
-            const intraFmt = (ORION.time && ORION.time.format)
-              ? ORION.time.format(best.intraI, 'duration')
+            const intraFmt = (ORION.calendar && ORION.calendar.format)
+              ? ORION.calendar.format(best.intraI, 'duration')
               : (best.intraI + ' I');
             line = '<strong>intra-sistema</strong>' +
               ' · <span class="bodyinfo__dist-time">~' + intraFmt + '</span>' +
               ' da <strong>' + escapeHtml(cname) + '</strong>';
           } else {
-            const durFmt = (ORION.time && ORION.time.format)
-              ? ORION.time.format(best.timeI, 'duration')
+            const durFmt = (ORION.calendar && ORION.calendar.format)
+              ? ORION.calendar.format(best.timeI, 'duration')
               : (best.timeI + ' I');
             line = '<strong>' + best.hops + ' salt' + (best.hops === 1 ? 'o' : 'i') + '</strong>' +
               ' · <span class="bodyinfo__dist-time">~' + durFmt + '</span>' +
@@ -16174,7 +15714,7 @@ function openJournalPinModal(seed) {
         if (typeof showToast === 'function') showToast('Appunto aggiornato');
       } else {
         const ref = (initKind && initId != null) ? { kind: initKind, id: initId } : null;
-        const ds = (ORION.time && ORION.time.currentDS) ? ORION.time.currentDS(g) : '';
+        const ds = (ORION.calendar && ORION.calendar.currentDS) ? ORION.calendar.currentDS(g) : '';
         ORION.journal.addPin(g, {
           cat: state.cat,
           ref: ref,
@@ -16292,7 +15832,7 @@ function openGarrisonPicker(sysId, bodyKey) {
       if (!fleet) { close(); return; }
       const r = ORION.fleet.setOrder(g, fleet, { type: 'garrison', toSysId: sysId, bodyKey: bodyKey });
       if (!r.ok) { showToast(r.reason || 'Ordine rifiutato'); return; }
-      pushChronicle(ORION.time.currentDS(g) + ' — Schieramento difensivo: <strong>' + escapeHtml(fleet.name) +
+      pushChronicle(ORION.calendar.currentDS(g) + ' — Schieramento difensivo: <strong>' + escapeHtml(fleet.name) +
         '</strong> in osservazione di <strong>' + escapeHtml(tgtTxt) + '</strong>' +
         (sysId >= 0 ? systemTagHtml(sysId) : '') + '.', 'system');
       persistGame(g);
@@ -16624,7 +16164,7 @@ function announceRecon(g, fleet, sysId) {
   const civ = (ORION.ai && ORION.ai.civForSystem) ? ORION.ai.civForSystem(g, sysId) : null;
   const sysNm = (g.galaxy.systems[sysId] || {}).name || ('Sistema ' + sysId);
   const who = civ ? ('<strong>' + escapeHtml(civ.name) + '</strong>') : 'la presenza locale';
-  pushChronicle(ORION.time.currentDS(g) + ' — 🛰 <strong>' + escapeHtml(fleet.name) +
+  pushChronicle(ORION.calendar.currentDS(g) + ' — 🛰 <strong>' + escapeHtml(fleet.name) +
     '</strong> avvia la ricognizione su ' + who + ' nel sistema <strong>' + escapeHtml(sysNm) + '</strong>' +
     ' · <span class="chronicle__hint">tieni la flotta in orbita per accumulare il dossier</span>.', 'civ');
 }
@@ -17467,7 +17007,7 @@ function openAttackPicker(sysId, civId, bodyKey) {
       const r = ORION.fleet.setOrder(g, fleet, { type: 'attack', toSysId: sysId, bodyKey: targetBodyKey });
       if (!r.ok) { showToast(r.reason || 'Ordine rifiutato'); return; }
       const tgtTxt = targetPlanetName ? (targetPlanetName + ' (' + (sys ? sys.name : '—') + ')') : (sys ? sys.name : '—');
-      pushChronicle(ORION.time.currentDS(g) + ' — Ordine d\'attacco: <strong>' + escapeHtml(fleet.name) +
+      pushChronicle(ORION.calendar.currentDS(g) + ' — Ordine d\'attacco: <strong>' + escapeHtml(fleet.name) +
         '</strong> in rotta verso <strong>' + escapeHtml(tgtTxt) + '</strong>' +
         (sysId >= 0 ? systemTagHtml(sysId) : '') + ' (' + escapeHtml(civ ? civ.name : '—') + ').', 'system');
       persistGame(g);
@@ -17593,18 +17133,10 @@ function setHudDate(ds) {
   if (!el) return;
   /* PR-H: se è disponibile la versione HTML colorata, usiamo innerHTML;
      altrimenti fallback a textContent (sicuro per stringhe). */
-  if (ORION && ORION.time && ORION.time.currentDSHtml && ORION.game) {
-    el.innerHTML = ORION.time.currentDSHtml(ORION.game);
+  if (ORION && ORION.calendar && ORION.calendar.currentDSHtml && ORION.game) {
+    el.innerHTML = ORION.calendar.currentDSHtml(ORION.game);
   } else {
     el.textContent = ds;
-  }
-}
-
-/* Stoppa il timer alla chiusura della partita per non avere advance
-   in background dopo "Nuova partita" / Esc al main menu (decisione #31). */
-function stopTimerIfRunning() {
-  if (ORION && ORION.timer && ORION.timer.playing) {
-    try { stopPlay(); } catch (_) { /* niente */ }
   }
 }
 
@@ -17835,7 +17367,7 @@ function cloudRowToMeta(row, idx) {
       if (p.colonies[k] && p.colonies[k].colonized) colonies++;
     });
   }
-  const ds = (ORION.time && ORION.time.format) ? ORION.time.format(p.timeImpulsi || 0, 'compact') : '—';
+  const ds = (ORION.calendar && ORION.calendar.format) ? ORION.calendar.format(p.timeImpulsi || 0, 'compact') : '—';
   const gname = p.seed && ORION.names && ORION.names.galaxyName ? ORION.names.galaxyName(p.seed) : null;
   const isAuto = idx === -1;
   return {
@@ -18100,9 +17632,9 @@ function handleImport() {
 }
 
 function currentDsOfPayload(p) {
-  if (!p || !ORION.time) return '—';
+  if (!p) return '—';
   /* Decisione di sessione: ignoriamo startEpochOrbita (era offset random). */
-  return ORION.time.format(p.timeImpulsi || 0, 'compact');
+  return ORION.calendar.format(p.timeImpulsi || 0, 'compact');
 }
 
 function handleNewGame() {
@@ -18148,7 +17680,7 @@ function enterGame(opts) {
   if (stage) renderGalaxyView(stage);
   setNavActive('galaxy');
   updateGlobalResourceHud();
-  setHudDate(ORION.time.currentDS(ORION.game));
+  setHudDate(ORION.calendar.currentDS(ORION.game));
   renderTimeControls();        /* #31: ridisegna i 5 controlli per la partita */
   updateTimeControlsHint();
   /* Decisione #50: prima render della Plancia d'Impero (sx) e della
@@ -18227,7 +17759,7 @@ function initMainMenu() {
 
 function showMainMenu(view) {
   ORION.menuView = view || 'home';
-  stopTimerIfRunning();   // niente auto-advance mentre sei al menu (#31)
+  ORION.appLoop.stopTimerIfRunning();   // niente auto-advance mentre sei al menu (#31)
   const menu = document.querySelector('[data-bind="main-menu"]');
   if (menu) menu.removeAttribute('hidden');
   renderMainMenu();

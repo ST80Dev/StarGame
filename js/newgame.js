@@ -90,8 +90,7 @@
        refund: rischio consapevole del giocatore. */
     if (!Array.isArray(colony.crews.explorer)) colony.crews.explorer = [];
     colony.ships.explorer = (colony.ships.explorer || 0) + 1;
-    const T = ORION.time;
-    const starterCrewId = (T && T.nextCrewId) ? T.nextCrewId(game) : 'crew-home-starter';
+    const starterCrewId = ORION.idSeq.nextCrewId(game);
     colony.crews.explorer.push({ id: starterCrewId, xp: 2 });
     game.colonies[galaxy.homeId + ':' + homeBody.key] = colony;
     game.homePlanetKey = galaxy.homeId + ':' + homeBody.key;
