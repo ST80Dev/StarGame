@@ -210,7 +210,7 @@ Passo D1 — semplificazione della simulazione (2026-12-15, PR su `claude/d1-sim
 - Pagamenti: `js/stock.js` (`canPay`, `pay` con opzione `clamp`, `refund` esatto o `floor(costo × rate)`,
   `payerKey` con ripiego `operational`/`home`) al posto di planet/governor/research/trade/station/commands/dispatch.
   Separati di proposito: crediti di tesoreria (cluster, 2 decimali), rifornimento viveri (carico parziale),
-  saccheggio e flussi passivi (frazioni dello stock), tributi diplomatici. Resta un `canPay` locale in main.js (D2).
+  saccheggio e flussi passivi (frazioni dello stock), tributi diplomatici. I `canPay` locali di main.js delegano a `stock.canPay` (D2b).
 - Disposizione/relazione: `js/relations.js`, unico punto di scrittura (50 punti convertiti, ognuno col suo limite
   esplicito); un test vieta nuove scritture dirette fuori da relations.js/main.js. Le letture dirette restano.
 - Rami morti rimossi: `time.autoPauseIfRunning` (reputation), `diplomacy.adjustDisposition` (aifleet, espionage):
@@ -245,6 +245,40 @@ Passo D2a — ciclo di gioco fuori da main.js (2026-12-19, PR su `claude/d2a-cic
   trascurabile e un reload, anche a timer acceso, riprende dall'ultimo Impulso (verificato).
 - Preesistente, non toccato: il push cloud (`cloud.schedulePush`, debounce 5 s) a 8× o più viene rimandato a ogni
   Impulso e parte solo dopo la pausa.
+
+Passo D2b — azioni del giocatore in `js/commands.js` (2026-12-20, PR su `claude/d2b-comandi`):
+- Verifica iniziale: colonizzazione (`doColonize` → `commands.colonize`) e tributo d'assedio
+  (`handleSiegeTribute` → `commands.payTribute`) erano **già** comandi dalla Fase 2; in main.js restavano solo UI.
+- Spostati: assemblaggio della flotta coloniale del quick path (`commands.assembleColonialFleet`: crea flotta,
+  1 Pioniere, 4 equipaggi, scioglie la flotta se un'assegnazione fallisce; stessi controlli e messaggi, stesso
+  ordine) e rinomina flotta (`commands.renameFleet`: trim, max 40, nome vuoto rifiutato). `runQuickColonize` e
+  l'handler `rename-save` ora chiamano il comando e mostrano toast/ridisegni.
+- `canPay` locali di main.js (cantieri, stazioni) delegano a `ORION.stock.canPay` con lo stesso costo di prima.
+- Anteprime "Colonizza" (pannello pianeta, scheda sistema, barra contestuale corpo e pianeta) **allineate a
+  `commands.colonizeCost`** su richiesta dell'utente: prima avevano una regola propria (moltiplicatore
+  `homeColonized && !isHomeBase && !homeInTrouble`, stock a zero se la home non è colonizzata, in 3 casi su 4
+  nessun arrotondamento). Ora chiamano `colonizeCost(g, planet, null)`: stesso moltiplicatore, costi e arrotondamento
+  del comando. Cambia solo quando il bottone è attivo (UI), non la simulazione: golden invariato. Resta
+  un'approssimazione voluta: senza flotta scelta l'anteprima fa pagare la home e non conta i coloni; il picker
+  ricalcola sulla colonia d'origine della flotta e sul carico reale.
+- `station.nextId`: tolte 3 righe irraggiungibili dopo il `return`.
+- Fix (richiesto dalla sessione MAIN dopo la segnalazione in questa PR): due handler di main.js chiamavano
+  `render()`, che a quel livello non esiste (vive solo dentro altre viste), quindi dopo aver salvato lanciavano un
+  ReferenceError e la vista non si aggiornava. Erano il dono diplomatico (ora `updateGlobalResourceHud()` +
+  `renderCivView(stage)`, come `runDiplomacyAction`) e le azioni sul fenomeno (ora HUD risorse + `renderLeftPanel()`,
+  il popup era già ridisegnato). Un test statico in `tests/sim.test.mjs` (parser di rollup) vieta in tutti i
+  `js/*.js` le chiamate a funzioni annidate non visibili dallo scope della chiamata. Verificato con Playwright:
+  prima `render is not defined`, dopo nessun errore.
+- **Trovato, non corretto (cambia il gameplay):** in `js/diplomacy.js` (~863, `tick`) l'esecuzione di un tradimento
+  usa `civ` invece di `c` → ReferenceError dentro il tick. Riprodotto headless: l'Impulso si interrompe dopo aver già
+  messo la relazione in guerra e tolto il preavviso, ma prima di reputazione, trattato di passaggio ed eventi in
+  cronaca. Il golden non passa da questo ramo.
+- Test: 7 casi nuovi in `tests/sim.test.mjs` (ok, rifiutato con `reason`, stato serializzato identico dopo il
+  rifiuto, per colonize/payTribute/assembleColonialFleet/renameFleet; un test vieta `fleet.name =` e il
+  ricalcolo `stockHome.x >=` in main.js). Golden invariato; smoke `--strict` verde a 1920×1080 e 1024×768; prova a
+  mano con Playwright di quick-colonize e rinomina dalla UI.
+- Preesistente, non toccato: a Impulso 0 la capitale è in Insediamento, il quick path la esclude e il toast dice
+  «manca equipaggio» anche con 4 esploratori in accademia (messaggio fuorviante).
 
 Fix vista sistema (2026-12-15): hit-test con priorità all'oggetto puntiforme più vicino (pianeti, lune, marker
 anomalia) sulle cinture; anomalie selezionabili (scheda info). Anomalie riposizionate a valle in `system.js` lontano da

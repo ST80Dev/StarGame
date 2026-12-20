@@ -1609,26 +1609,15 @@ function renderColonizeCostBlock(planet, opts) {
   opts = opts || {};
   const g = ORION.game;
   if (!g) return '';
+  /* Stessa regola del comando (js/commands.js), senza flotta scelta: paga la
+     home, nessun colono aggiuntivo. Il picker ricalcola sulla flotta vera. */
   const cost = planet.colCost || {};
-  const home = g.colonies[g.homePlanetKey];
-  const homeColonized = !!(home && home.colonized);
-  const homeInTrouble = !!(home && home._scar &&
-    (home._scar.food.state === 'crit' || home._scar.water.state === 'crit'));
-  const colKey = planet.systemId + ':' + planet.bodyKey;
-  const thisColony = g.colonies[colKey];
-  const costMul = (homeColonized && !(thisColony && thisColony.isHomeBase) && !homeInTrouble) ? 5 : 1;
-  const stockHome = homeColonized ? home.stock : { met: 0, en: 0, food: 0, water: 0 };
-  const reqCost = {
-    met:   Math.round((cost.met   || 0) * costMul),
-    en:    Math.round((cost.en    || 0) * costMul),
-    water: Math.round((cost.water || 0) * costMul),
-    food:  Math.round((cost.food  || 0) * costMul)
-  };
-  const canPay =
-    stockHome.met   >= reqCost.met &&
-    stockHome.en    >= reqCost.en &&
-    stockHome.water >= reqCost.water &&
-    stockHome.food  >= reqCost.food;
+  const info = ORION.commands.colonizeCost(g, planet, null);
+  const costMul = info.mul, homeInTrouble = info.homeInTrouble;
+  const stockHome = (info.payer && info.payer.stock) || {};
+  const reqCost = info.totalCost;
+  const canPay = info.canPay;
+  const homeColonized = !!(info.payer && info.payer.colonized);
   function costRow(label, key, glyph) {
     const req = reqCost[key];
     const have = Math.floor(stockHome[key] || 0);
@@ -2387,17 +2376,9 @@ function renderPlanetColoniaTab(host, planet, colony) {
   const hostility = planet.hostility;
   const reasons = [];
   if (!def.habitable) reasons.push('Corpo non abitabile — solo estrazione.');
-  const home = g.colonies[g.homePlanetKey];
-  const homeColonized = !!(home && home.colonized);
-  const homeInTrouble = !!(home && home._scar &&
-    (home._scar.food.state === 'crit' || home._scar.water.state === 'crit'));
-  const costMul = (homeColonized && !colony.isHomeBase && !homeInTrouble) ? 5 : 1;
-  const stockHome = homeColonized ? home.stock : { met: 0, en: 0, food: 0, water: 0 };
-  const canPay =
-    stockHome.met   >= cost.met   * costMul &&
-    stockHome.en    >= cost.en    * costMul &&
-    stockHome.water >= cost.water * costMul &&
-    stockHome.food  >= cost.food  * costMul;
+  /* Anteprima con la regola del comando (js/commands.js). */
+  const cInfo = ORION.commands.colonizeCost(g, planet, null);
+  const costMul = cInfo.mul, homeInTrouble = cInfo.homeInTrouble, canPay = cInfo.canPay;
 
   host.innerHTML =
     '<div class="sysinfo">' +
@@ -2406,10 +2387,10 @@ function renderPlanetColoniaTab(host, planet, colony) {
       potentialBars(planet) +
       '<p class="sysinfo__sub">Costo colonizzazione</p>' +
       '<dl class="sysinfo__list">' +
-        row('Metalli',  Math.round(cost.met   * costMul)) +
-        row('Energia',  Math.round(cost.en    * costMul)) +
-        row('Acqua',    Math.round(cost.water * costMul)) +
-        row('Cibo',     Math.round(cost.food  * costMul)) +
+        row('Metalli',  cInfo.totalCost.met) +
+        row('Energia',  cInfo.totalCost.en) +
+        row('Acqua',    cInfo.totalCost.water) +
+        row('Cibo',     cInfo.totalCost.food) +
         row('Impulsi',  Math.round(cost.impulsi)) +
         row('Ostilità ' + hostilityNoun(planet), hostility) +
       '</dl>' +
@@ -2958,7 +2939,7 @@ function colonizeCreatableColonies(g, planet) {
   const F = ORION.fleet;
   if (!F) return out;
   const targetSys = planet.systemId;
-  const COLONIAL_CREW_NEED = 4;  /* crew richiesto per la classe coloniale */
+  const COLONIAL_CREW_NEED = ORION.commands.COLONIAL_CREW_NEED;
   Object.keys(g.colonies || {}).forEach(function (ck) {
     const c = g.colonies[ck];
     if (!c || !c.colonized || c.phase === 'settling') return;
@@ -3096,7 +3077,7 @@ function openColonizePicker(planet) {
      ogni colonia con Pioniere in hangar + 4 crew + path al sistema target.
      Un click → createFleet + assignShips coloniale + assignCrew 4 + doColonize. */
   const COLONIAL_CARGO = 2;
-  const COLONIAL_CREW_NEED = 4;
+  const COLONIAL_CREW_NEED = ORION.commands.COLONIAL_CREW_NEED;
   const createRows = creatable.map(function (c) {
     const ck = c.colonyKey;
     const cname = colonyNameFromKey(ck);
@@ -3230,42 +3211,10 @@ function openColonizePicker(planet) {
    ha gli ingredienti in hangar/accademia. */
 function runQuickColonize(planet, colonyKey, loadPop) {
   const g = ORION.game;
-  const F = ORION.fleet;
-  if (!g || !F) return;
-  const colony = g.colonies && g.colonies[colonyKey];
-  if (!colony) { showToast('Colonia origine non valida'); return; }
-  const COLONIAL_CREW_NEED = 4;
-  /* Pre-check: hangar + crew ancora disponibili (potrebbero essere stati
-     consumati da un'altra azione tra il render del picker e il click). */
-  if (!colony.ships || (colony.ships.coloniale || 0) < 1) {
-    showToast('Pioniere non più disponibile in hangar');
-    return;
-  }
-  const crewPool = (colony.crews && colony.crews.explorer) || [];
-  if (crewPool.length < COLONIAL_CREW_NEED) {
-    showToast('Equipaggio insufficiente in accademia');
-    return;
-  }
-  /* Niente nome esplicito: lo riceverà al setOrder('colonize') sotto come
-     callsign progressivo "Pioniere N" (decisione utente 2026-06-15). */
-  const cr = F.createFleet(g, colonyKey, null);
-  if (!cr.ok) { showToast('Creazione flotta: ' + (cr.reason || 'errore')); return; }
-  const newFleet = cr.fleet;
-  if (!newFleet) { showToast('Errore interno: flotta non creata'); return; }
-  /* Assegna 1 coloniale. */
-  const aShip = F.assignShips(g, newFleet, colonyKey, 'coloniale', 1);
-  if (!aShip.ok) {
-    F.dissolveFleet(g, newFleet);
-    showToast('Assegnazione Pioniere: ' + (aShip.reason || 'errore'));
-    return;
-  }
-  /* Assegna 4 crew. */
-  const aCrew = F.assignCrew(g, newFleet, colonyKey, COLONIAL_CREW_NEED);
-  if (!aCrew.ok) {
-    F.dissolveFleet(g, newFleet);
-    showToast('Assegnazione equipaggio: ' + (aCrew.reason || 'errore'));
-    return;
-  }
+  if (!g || !ORION.fleet) return;
+  /* Assemblaggio (hangar + accademia, rollback se fallisce): js/commands.js. */
+  const a = ORION.commands.assembleColonialFleet(g, colonyKey);
+  if (!a.ok) { if (a.reason) showToast(a.reason); return; }
   /* Spedizione assemblata: azione del giocatore — nessuna voce in cronaca
      (feedback utente 2026-06-17, rumore in Colonie). La conferma è visiva
      nel roster flotte. */
@@ -3273,7 +3222,7 @@ function runQuickColonize(planet, colonyKey, loadPop) {
      Se doColonize fallisce internamente (es. risorse insufficienti, ordine
      rifiutato) la flotta resta assemblata ma idle in orbita della colonia —
      recovery-friendly: l'utente può poi mandarla manualmente. */
-  doColonize(planet, newFleet, loadPop);
+  doColonize(planet, a.fleet, loadPop);
 }
 
 /* Esegue la colonizzazione: deduce il costo, imposta l'ordine `colonize`
@@ -3981,13 +3930,7 @@ function renderCantieriSection(colony, planet) {
   function costStr(c) {
     return Object.keys(c).map(function (k) { return resIcon(k) + c[k]; }).join(' · ');
   }
-  function canPay(c) {
-    const ks = Object.keys(c);
-    for (let i = 0; i < ks.length; i++) {
-      if ((colony.stock[ks[i]] || 0) < c[ks[i]]) return false;
-    }
-    return true;
-  }
+  function canPay(c) { return ORION.stock.canPay(colony, c); }
 
   let html = '<div class="cantieri-section">' +
     '<p class="sysinfo__sub">Cantieri & Squadre</p>';
@@ -6734,7 +6677,7 @@ function openStationBuildPicker(stage) {
     cands.sort(function (a, b) { return a.hops - b.hops; });
 
     const cost = ST.stepCost(1), time = ST.stepTime(1);
-    const payable = cost && Object.keys(cost).every(function (k) { return (colony.stock[k] || 0) >= cost[k]; });
+    const payable = !!cost && ORION.stock.canPay(colony, cost);
 
     let candHtml;
     if (cands.length) {
@@ -8851,7 +8794,8 @@ function renderCivView(stage) {
         const r = ORION.diplomacy.appease(g, civ, evts);
         if (!r.ok) { showToast(r.reason || 'Impossibile inviare il dono'); return; }
         evts.forEach(function (e) { chronicleEvent(e); });
-        persistGame(g); render();
+        /* Il dono paga met/en: HUD risorse + ridisegno della vista Civiltà. */
+        persistGame(g); updateGlobalResourceHud(); renderCivView(stage);
       });
     });
   }
@@ -11403,8 +11347,7 @@ function openFleetDetail(fleetId, opts) {
     const renSave = host.querySelector('[data-act="rename-save"]');
     if (renSave) renSave.addEventListener('click', function () {
       const inp = host.querySelector('[data-bind="rename-input"]');
-      const nm = inp ? inp.value.trim() : '';
-      if (nm) fleet.name = nm.slice(0, 40);
+      ORION.commands.renameFleet(g, fleet, inp ? inp.value : '');
       D.renaming = false; persistGame(g); render();
     });
 
@@ -15092,18 +15035,10 @@ function renderContextActionBar(ctx) {
         icnHtml('send', 'cyan') + ' Manda flotta qui</button>');
 
       if (isFree && habitable && planet && planet.colCost) {
-        const home = g.colonies[g.homePlanetKey];
-        const homeColonized = !!(home && home.colonized);
-        const homeInTrouble = !!(home && home._scar &&
-          (home._scar.food.state === 'crit' || home._scar.water.state === 'crit'));
-        const costMul = (homeColonized && !body.homeWorld && !homeInTrouble) ? 5 : 1;
+        /* Anteprima con la regola del comando (js/commands.js). */
+        const cInfo = ORION.commands.colonizeCost(g, planet, null);
+        const costMul = cInfo.mul, canPay = cInfo.canPay;
         const cost = planet.colCost;
-        const stockHome = homeColonized ? home.stock : { met: 0, en: 0, food: 0, water: 0 };
-        const canPay =
-          stockHome.met   >= cost.met   * costMul &&
-          stockHome.en    >= cost.en    * costMul &&
-          stockHome.water >= cost.water * costMul &&
-          stockHome.food  >= cost.food  * costMul;
         const tooltip = canPay
           ? 'Avvia spedizione coloniale (' + cost.impulsi + ' ' + iU() + ')'
           : 'Risorse insufficienti sulla colonia base' + (costMul > 1 ? ' (×' + costMul + ' per produttiva)' : '');
@@ -15152,18 +15087,10 @@ function renderContextActionBar(ctx) {
         '</div>';
       /* Bottone Colonizza prominente. Controllo costi/eccezione §6.2
          replicato dalla scheda. */
-      const home = g.colonies[g.homePlanetKey];
-      const homeColonized = !!(home && home.colonized);
-      const homeInTrouble = !!(home && home._scar &&
-        (home._scar.food.state === 'crit' || home._scar.water.state === 'crit'));
-      const costMul = (homeColonized && !colony.isHomeBase && !homeInTrouble) ? 5 : 1;
+      /* Anteprima con la regola del comando (js/commands.js). */
+      const cInfo = ORION.commands.colonizeCost(g, planet, null);
+      const costMul = cInfo.mul, canPay = cInfo.canPay;
       const cost = planet.colCost;
-      const stockHome = homeColonized ? home.stock : { met: 0, en: 0, food: 0, water: 0 };
-      const canPay =
-        stockHome.met   >= cost.met   * costMul &&
-        stockHome.en    >= cost.en    * costMul &&
-        stockHome.water >= cost.water * costMul &&
-        stockHome.food  >= cost.food  * costMul;
       const tooltip = canPay
         ? 'Avvia spedizione coloniale (' + cost.impulsi + ' ' + iU() + ')'
         : 'Risorse insufficienti sulla colonia base' + (costMul > 1 ? ' (×' + costMul + ' per produttiva)' : '');
@@ -16756,7 +16683,9 @@ function _renderPhenomenonPopup(id, screenX, screenY) {
     persistGame(g);
     if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
     _renderPhenomenonPopup(id);  // refresh in-place (stato avanzato)
-    render();
+    /* Le ricompense finiscono nello stock: HUD risorse + pannello sinistro. */
+    updateGlobalResourceHud();
+    renderLeftPanel();
   }
   const sb = node.querySelector('[data-action="phen-scan"]');
   if (sb && !sb.disabled) sb.addEventListener('click', function () {

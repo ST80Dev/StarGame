@@ -153,6 +153,88 @@ describe('comandi (livello comandi, Revisione 2026)', () => {
     expect(game.battles.length).toBe(0);
     expect(civ.truceUntil).toBe(game.timeImpulsi + 200);
   });
+
+  /* Passo D2b: ogni comando rifiutato lascia lo stato identico. */
+  const snap = (O, game) => JSON.stringify(O.save.serialize(game));
+
+  it('colonize rifiutato: stato invariato', () => {
+    const { O, game, home, fleet, planet } = withColonialFleet('cmd-col3');
+    Object.assign(home.stock, { met: 0, en: 0, food: 0, water: 0 });
+    const before = snap(O, game);
+    expect(O.commands.colonize(game, planet, fleet, 0).ok).toBe(false);
+    expect(snap(O, game)).toBe(before);
+  });
+
+  it('payTribute rifiutato (risorse/assedio assente): stato invariato', () => {
+    const { O, game } = fresh('cmd-trib2');
+    O.time.advance(game, 80);
+    const key = game.homePlanetKey, home = game.colonies[key];
+    Object.assign(home.stock, { met: 0, en: 0 });
+    game.battles.push({ id: 'b1', attackerKind: 'ai', attackerCiv: game.civs[0].id, colonyKey: key, systemId: game.galaxy.homeId,
+      attacker: { combatants: [{ hp: 100 }] }, status: 'active', round: 1, nextRoundAt: 999, log: [] });
+    const before = snap(O, game);
+    expect(O.commands.payTribute(game, 'b1')).toEqual({ ok: false, reason: 'Risorse insufficienti per il tributo' });
+    expect(O.commands.payTribute(game, 'nope')).toEqual({ ok: false, reason: 'gone' });
+    expect(snap(O, game)).toBe(before);
+  });
+
+  function withHangar(seed) {
+    const { O, game } = fresh(seed);
+    O.time.advance(game, 80);
+    const key = game.homePlanetKey, home = game.colonies[key];
+    home.ships.coloniale = 1;
+    for (let i = 0; i < 4; i++) home.crews.explorer.push({ id: O.idSeq.nextCrewId(game), xp: 1 });
+    return { O, game, key, home };
+  }
+
+  it('assembleColonialFleet: 1 Pioniere + 4 equipaggi in una flotta nuova', () => {
+    const { O, game, key, home } = withHangar('cmd-asm');
+    const nFleets = game.fleets.length, crewBefore = home.crews.explorer.length;
+    const r = O.commands.assembleColonialFleet(game, key);
+    expect(r.ok).toBe(true);
+    expect(game.fleets.length).toBe(nFleets + 1);
+    expect(O.fleet.fleetHasColonial(r.fleet)).toBe(true);
+    expect(r.fleet.crew.length).toBe(4);
+    expect(home.ships.coloniale).toBe(0);
+    expect(home.crews.explorer.length).toBe(crewBefore - 4);
+  });
+
+  it('assembleColonialFleet rifiutato: niente Pioniere / equipaggio / colonia → stato invariato', () => {
+    const { O, game, key, home } = withHangar('cmd-asm2');
+    let before = snap(O, game);
+    expect(O.commands.assembleColonialFleet(game, 'x:y')).toEqual({ ok: false, reason: 'Colonia origine non valida' });
+    expect(snap(O, game)).toBe(before);
+    home.crews.explorer.length = 3;
+    before = snap(O, game);
+    expect(O.commands.assembleColonialFleet(game, key)).toEqual({ ok: false, reason: 'Equipaggio insufficiente in accademia' });
+    expect(snap(O, game)).toBe(before);
+    home.ships.coloniale = 0;
+    before = snap(O, game);
+    expect(O.commands.assembleColonialFleet(game, key)).toEqual({ ok: false, reason: 'Pioniere non più disponibile in hangar' });
+    expect(snap(O, game)).toBe(before);
+  });
+
+  it('renameFleet: rifila spazi, tronca a 40; vuoto → rifiutato, stato invariato', () => {
+    const { O, game, fleet } = withColonialFleet('cmd-ren');
+    const r = O.commands.renameFleet(game, fleet, '  Ala Nord  ');
+    expect(r).toEqual({ ok: true, name: 'Ala Nord' });
+    expect(fleet.name).toBe('Ala Nord');
+    expect(O.commands.renameFleet(game, fleet, 'x'.repeat(60)).name.length).toBe(40);
+    const before = snap(O, game);
+    expect(O.commands.renameFleet(game, fleet, '   ')).toEqual({ ok: false, reason: 'Nome vuoto' });
+    expect(O.commands.renameFleet(game, null, 'A')).toEqual({ ok: false, reason: 'Flotta non trovata' });
+    expect(snap(O, game)).toBe(before);
+  });
+
+  it('nessun handler di main.js assegna fleet.name o ricalcola canPay/costo di colonizzazione a mano', () => {
+    const fs = require('node:fs');
+    const src = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/fleet\.name\s*=[^=]/);
+    expect(src).not.toMatch(/stockHome\.\w+\s*>=/);
+    /* Le anteprime "Colonizza" usano la regola del comando, non un moltiplicatore proprio. */
+    expect(src).not.toMatch(/costMul\s*=\s*\(homeColonized/);
+    expect((src.match(/ORION\.commands\.colonizeCost\(g, planet, null\)/g) || []).length).toBe(4);
+  });
 });
 
 describe('viaggi: durata unica e rischio (Revisione 2026, A+B)', () => {
@@ -450,6 +532,78 @@ describe('funzioni della shell condivise: solo via ORION.ui', () => {
     }
     expect([...used].filter((n) => !exposed.has(n))).toEqual([]);
     for (const n of exposed) expect(main).toMatch(new RegExp('^function ' + n + '\\b', 'm'));
+  });
+});
+
+describe('chiamate a funzioni locali fuori dalla loro closure', () => {
+  /* Bug trovato in D2b: main.js chiamava render() in due handler dove nessuna
+     funzione render era visibile (esiste solo dentro altre viste) → ReferenceError
+     dopo aver già salvato. Il controllo: ogni chiamata f() a un nome dichiarato
+     come funzione annidata da qualche parte nel file deve vedere una
+     dichiarazione di f nella propria catena di scope. */
+  it('nessun js/*.js chiama una funzione annidata non visibile', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { parseAst } = await import('rollup/parseAst');
+    const dir = new URL('../js/', import.meta.url).pathname;
+    const bad = [];
+    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+      const ast = parseAst(fs.readFileSync(path.join(dir, file), 'utf8'));
+      const nested = new Set();
+      const declared = node => {
+        const out = new Set();
+        const add = pat => {
+          if (!pat) return;
+          if (pat.type === 'Identifier') out.add(pat.name);
+          else if (pat.type === 'ObjectPattern') pat.properties.forEach(p => add(p.value || p.argument));
+          else if (pat.type === 'ArrayPattern') pat.elements.forEach(add);
+          else if (pat.type === 'AssignmentPattern') add(pat.left);
+          else if (pat.type === 'RestElement') add(pat.argument);
+        };
+        (node.params || []).forEach(add);
+        if (node.type === 'FunctionExpression' && node.id) out.add(node.id.name);
+        if (node.type === 'CatchClause') add(node.param);
+        const body = node.type === 'CatchClause' ? node.body.body
+          : node.body && Array.isArray(node.body.body) ? node.body.body
+          : Array.isArray(node.body) ? node.body : [];
+        for (const st of body) {
+          if (st.type === 'FunctionDeclaration') out.add(st.id.name);
+          else if (st.type === 'VariableDeclaration') st.declarations.forEach(d => add(d.id));
+          else if (st.type === 'ClassDeclaration') out.add(st.id.name);
+        }
+        /* var/function annidati in blocchi: hoisting a livello di funzione (approssimato). */
+        return out;
+      };
+      const calls = [];
+      const walk = (node, scopes, depth) => {
+        if (!node || typeof node.type !== 'string') return;
+        let sc = scopes;
+        const isFn = /Function/.test(node.type) || node.type === 'Program';
+        if (isFn || node.type === 'BlockStatement' || node.type === 'CatchClause' || node.type === 'SwitchCase') {
+          const d = node.type === 'BlockStatement' ? declared({ body: node.body })
+            : node.type === 'SwitchCase' ? declared({ body: node.consequent }) : declared(node);
+          sc = scopes.concat([d]);
+        }
+        if (node.type === 'FunctionDeclaration' && depth > 0) nested.add(node.id.name);
+        if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
+          calls.push({ name: node.callee.name, scopes: sc, pos: node.start });
+        }
+        for (const k of Object.keys(node)) {
+          const v = node[k];
+          if (Array.isArray(v)) v.forEach(c => walk(c, sc, depth + (isFn && node.type !== 'Program' ? 1 : 0)));
+          else if (v && typeof v.type === 'string') walk(v, sc, depth + (isFn && node.type !== 'Program' ? 1 : 0));
+        }
+      };
+      /* I moduli IIFE hanno il corpo in una funzione: la profondità 1 è il "top level" del modulo. */
+      const iife = ast.body.length && ast.body.every(st => st.type !== 'FunctionDeclaration');
+      walk(ast, [], iife ? -1 : 0);
+      for (const c of calls) {
+        if (!nested.has(c.name)) continue;
+        if (c.scopes.some(s => s.has(c.name))) continue;
+        bad.push(file + ':' + c.name + '@' + c.pos);
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });
 
