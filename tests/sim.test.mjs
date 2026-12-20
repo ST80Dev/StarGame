@@ -226,11 +226,14 @@ describe('comandi (livello comandi, Revisione 2026)', () => {
     expect(snap(O, game)).toBe(before);
   });
 
-  it('nessun handler di main.js assegna fleet.name o ricalcola canPay a mano', () => {
+  it('nessun handler di main.js assegna fleet.name o ricalcola canPay/costo di colonizzazione a mano', () => {
     const fs = require('node:fs');
     const src = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
     expect(src).not.toMatch(/fleet\.name\s*=[^=]/);
     expect(src).not.toMatch(/stockHome\.\w+\s*>=/);
+    /* Le anteprime "Colonizza" usano la regola del comando, non un moltiplicatore proprio. */
+    expect(src).not.toMatch(/costMul\s*=\s*\(homeColonized/);
+    expect((src.match(/ORION\.commands\.colonizeCost\(g, planet, null\)/g) || []).length).toBe(4);
   });
 });
 

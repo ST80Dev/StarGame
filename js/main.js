@@ -1609,22 +1609,15 @@ function renderColonizeCostBlock(planet, opts) {
   opts = opts || {};
   const g = ORION.game;
   if (!g) return '';
+  /* Stessa regola del comando (js/commands.js), senza flotta scelta: paga la
+     home, nessun colono aggiuntivo. Il picker ricalcola sulla flotta vera. */
   const cost = planet.colCost || {};
-  const home = g.colonies[g.homePlanetKey];
-  const homeColonized = !!(home && home.colonized);
-  const homeInTrouble = !!(home && home._scar &&
-    (home._scar.food.state === 'crit' || home._scar.water.state === 'crit'));
-  const colKey = planet.systemId + ':' + planet.bodyKey;
-  const thisColony = g.colonies[colKey];
-  const costMul = (homeColonized && !(thisColony && thisColony.isHomeBase) && !homeInTrouble) ? 5 : 1;
-  const stockHome = homeColonized ? home.stock : { met: 0, en: 0, food: 0, water: 0 };
-  const reqCost = {
-    met:   Math.round((cost.met   || 0) * costMul),
-    en:    Math.round((cost.en    || 0) * costMul),
-    water: Math.round((cost.water || 0) * costMul),
-    food:  Math.round((cost.food  || 0) * costMul)
-  };
-  const canPay = ORION.stock.canPay({ stock: stockHome }, reqCost);
+  const info = ORION.commands.colonizeCost(g, planet, null);
+  const costMul = info.mul, homeInTrouble = info.homeInTrouble;
+  const stockHome = (info.payer && info.payer.stock) || {};
+  const reqCost = info.totalCost;
+  const canPay = info.canPay;
+  const homeColonized = !!(info.payer && info.payer.colonized);
   function costRow(label, key, glyph) {
     const req = reqCost[key];
     const have = Math.floor(stockHome[key] || 0);
@@ -2383,16 +2376,9 @@ function renderPlanetColoniaTab(host, planet, colony) {
   const hostility = planet.hostility;
   const reasons = [];
   if (!def.habitable) reasons.push('Corpo non abitabile — solo estrazione.');
-  const home = g.colonies[g.homePlanetKey];
-  const homeColonized = !!(home && home.colonized);
-  const homeInTrouble = !!(home && home._scar &&
-    (home._scar.food.state === 'crit' || home._scar.water.state === 'crit'));
-  const costMul = (homeColonized && !colony.isHomeBase && !homeInTrouble) ? 5 : 1;
-  const stockHome = homeColonized ? home.stock : { met: 0, en: 0, food: 0, water: 0 };
-  const canPay = ORION.stock.canPay({ stock: stockHome }, {
-    met: cost.met * costMul, en: cost.en * costMul,
-    water: cost.water * costMul, food: cost.food * costMul
-  });
+  /* Anteprima con la regola del comando (js/commands.js). */
+  const cInfo = ORION.commands.colonizeCost(g, planet, null);
+  const costMul = cInfo.mul, homeInTrouble = cInfo.homeInTrouble, canPay = cInfo.canPay;
 
   host.innerHTML =
     '<div class="sysinfo">' +
@@ -2401,10 +2387,10 @@ function renderPlanetColoniaTab(host, planet, colony) {
       potentialBars(planet) +
       '<p class="sysinfo__sub">Costo colonizzazione</p>' +
       '<dl class="sysinfo__list">' +
-        row('Metalli',  Math.round(cost.met   * costMul)) +
-        row('Energia',  Math.round(cost.en    * costMul)) +
-        row('Acqua',    Math.round(cost.water * costMul)) +
-        row('Cibo',     Math.round(cost.food  * costMul)) +
+        row('Metalli',  cInfo.totalCost.met) +
+        row('Energia',  cInfo.totalCost.en) +
+        row('Acqua',    cInfo.totalCost.water) +
+        row('Cibo',     cInfo.totalCost.food) +
         row('Impulsi',  Math.round(cost.impulsi)) +
         row('Ostilità ' + hostilityNoun(planet), hostility) +
       '</dl>' +
@@ -15048,17 +15034,10 @@ function renderContextActionBar(ctx) {
         icnHtml('send', 'cyan') + ' Manda flotta qui</button>');
 
       if (isFree && habitable && planet && planet.colCost) {
-        const home = g.colonies[g.homePlanetKey];
-        const homeColonized = !!(home && home.colonized);
-        const homeInTrouble = !!(home && home._scar &&
-          (home._scar.food.state === 'crit' || home._scar.water.state === 'crit'));
-        const costMul = (homeColonized && !body.homeWorld && !homeInTrouble) ? 5 : 1;
+        /* Anteprima con la regola del comando (js/commands.js). */
+        const cInfo = ORION.commands.colonizeCost(g, planet, null);
+        const costMul = cInfo.mul, canPay = cInfo.canPay;
         const cost = planet.colCost;
-        const stockHome = homeColonized ? home.stock : { met: 0, en: 0, food: 0, water: 0 };
-        const canPay = ORION.stock.canPay({ stock: stockHome }, {
-          met: cost.met * costMul, en: cost.en * costMul,
-          water: cost.water * costMul, food: cost.food * costMul
-        });
         const tooltip = canPay
           ? 'Avvia spedizione coloniale (' + cost.impulsi + ' ' + iU() + ')'
           : 'Risorse insufficienti sulla colonia base' + (costMul > 1 ? ' (×' + costMul + ' per produttiva)' : '');
@@ -15107,17 +15086,10 @@ function renderContextActionBar(ctx) {
         '</div>';
       /* Bottone Colonizza prominente. Controllo costi/eccezione §6.2
          replicato dalla scheda. */
-      const home = g.colonies[g.homePlanetKey];
-      const homeColonized = !!(home && home.colonized);
-      const homeInTrouble = !!(home && home._scar &&
-        (home._scar.food.state === 'crit' || home._scar.water.state === 'crit'));
-      const costMul = (homeColonized && !colony.isHomeBase && !homeInTrouble) ? 5 : 1;
+      /* Anteprima con la regola del comando (js/commands.js). */
+      const cInfo = ORION.commands.colonizeCost(g, planet, null);
+      const costMul = cInfo.mul, canPay = cInfo.canPay;
       const cost = planet.colCost;
-      const stockHome = homeColonized ? home.stock : { met: 0, en: 0, food: 0, water: 0 };
-      const canPay = ORION.stock.canPay({ stock: stockHome }, {
-        met: cost.met * costMul, en: cost.en * costMul,
-        water: cost.water * costMul, food: cost.food * costMul
-      });
       const tooltip = canPay
         ? 'Avvia spedizione coloniale (' + cost.impulsi + ' ' + iU() + ')'
         : 'Risorse insufficienti sulla colonia base' + (costMul > 1 ? ' (×' + costMul + ' per produttiva)' : '');

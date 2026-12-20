@@ -253,13 +253,14 @@ Passo D2b — azioni del giocatore in `js/commands.js` (2026-12-20, PR su `claud
   1 Pioniere, 4 equipaggi, scioglie la flotta se un'assegnazione fallisce; stessi controlli e messaggi, stesso
   ordine) e rinomina flotta (`commands.renameFleet`: trim, max 40, nome vuoto rifiutato). `runQuickColonize` e
   l'handler `rename-save` ora chiamano il comando e mostrano toast/ridisegni.
-- `canPay` locali di main.js (anteprime di colonizzazione ×4, cantieri, stazioni) ora delegano a
-  `ORION.stock.canPay` con lo stesso costo di prima. **Divergenza segnalata, non corretta:** le 4 anteprime di
-  colonizzazione (pannello pianeta, scheda sistema, barra contestuale corpo/pianeta) usano una regola propria —
-  paga la home (non la colonia origine della flotta), moltiplicatore `homeColonized && !isHomeBase &&
-  !homeInTrouble` invece di `homeInTrouble || target.isHomeBase`, nessun costo coloni, e in 3 casi su 4 nessun arrotondamento —
-  quindi non coincidono con `commands.colonizeCost`. Allinearle cambierebbe quando il bottone è attivo: decisione
-  di UX/gameplay da prendere a parte.
+- `canPay` locali di main.js (cantieri, stazioni) delegano a `ORION.stock.canPay` con lo stesso costo di prima.
+- Anteprime "Colonizza" (pannello pianeta, scheda sistema, barra contestuale corpo e pianeta) **allineate a
+  `commands.colonizeCost`** su richiesta dell'utente: prima avevano una regola propria (moltiplicatore
+  `homeColonized && !isHomeBase && !homeInTrouble`, stock a zero se la home non è colonizzata, in 3 casi su 4
+  nessun arrotondamento). Ora chiamano `colonizeCost(g, planet, null)`: stesso moltiplicatore, costi e arrotondamento
+  del comando. Cambia solo quando il bottone è attivo (UI), non la simulazione: golden invariato. Resta
+  un'approssimazione voluta: senza flotta scelta l'anteprima fa pagare la home e non conta i coloni; il picker
+  ricalcola sulla colonia d'origine della flotta e sul carico reale.
 - `station.nextId`: tolte 3 righe irraggiungibili dopo il `return`.
 - Test: 7 casi nuovi in `tests/sim.test.mjs` (ok, rifiutato con `reason`, stato serializzato identico dopo il
   rifiuto, per colonize/payTribute/assembleColonialFleet/renameFleet; un test vieta `fleet.name =` e il
