@@ -304,6 +304,11 @@
       this._onResize = this.resize.bind(this);
       this._onKeyDown = this._handleKeyDown.bind(this);
       this._onKeyUp = this._handleKeyUp.bind(this);
+      /* Etichette da rifare da capo: contesto 2D perso/ripristinato, scheda
+         tornata visibile (il browser può aver liberato le risorse grafiche),
+         webfont arrivati. */
+      this._onSprStale = this._dropSprites.bind(this);
+      this._onVisibility = () => { if (document.visibilityState === 'visible') this._dropSprites(); };
       this._raf = 0;
       this._needsRender = false;
       this._ctxSig = '';
@@ -403,8 +408,12 @@
       // re-render quando i webfont (Orbitron, JetBrains Mono) sono pronti,
       // così le etichette canvas si "agganciano" senza rimbalzo di fallback.
       if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(() => { if (this.canvas) { this._spr.clear(); this.requestRender(); } });
+        document.fonts.ready.then(this._onSprStale);
+        if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', this._onSprStale);
       }
+      canvas.addEventListener('contextlost', this._onSprStale);
+      canvas.addEventListener('contextrestored', this._onSprStale);
+      document.addEventListener('visibilitychange', this._onVisibility);
       return this;
     }
 
@@ -416,6 +425,8 @@
       else window.removeEventListener('resize', this._onResize);
       window.removeEventListener('keydown', this._onKeyDown);
       window.removeEventListener('keyup', this._onKeyUp);
+      if (document.fonts && document.fonts.removeEventListener) document.fonts.removeEventListener('loadingdone', this._onSprStale);
+      document.removeEventListener('visibilitychange', this._onVisibility);
       if (this._raf) cancelAnimationFrame(this._raf);
       this._anim = false;
       if (this._tooltip) { this._tooltip.remove(); this._tooltip = null; }
@@ -3035,7 +3046,14 @@
     /* ---- Etichette (Fase 4 · passo C) ----
        Testo pre-renderizzato in piccoli canvas (uno per testo/corpo/stato,
        alla risoluzione del DPR): a ogni frame un drawImage invece di
-       strokeText + fillText. Cache svuotata quando arrivano i webfont. */
+       strokeText + fillText. Cache svuotata quando arrivano i webfont.
+       Fix etichette (2026-12): lo sprite è disegnato una volta e poi riusato,
+       quindi un testo rasterizzato male resta sullo schermo finché la cache
+       non si svuota (lettere coperte da blocchi neri: resta il contorno, manca
+       il riempimento). Gli sprite stanno in memoria CPU (willReadFrequently:
+       niente accelerazione GPU né cache dei glifi della GPU, testo rasterizzato
+       dal motore software del browser) e la cache si rifà da capo se il
+       contesto 2D si perde, se la scheda torna visibile o se cambiano i font. */
     _sprite(key, w, h, draw) {
       let c = this._spr.get(key);
       if (c) return c;
@@ -3044,7 +3062,8 @@
       c = document.createElement('canvas');
       c.width = Math.max(1, Math.ceil(w * d));
       c.height = Math.max(1, Math.ceil(h * d));
-      const x = c.getContext('2d');
+      const x = c.getContext('2d', { willReadFrequently: true });
+      c.addEventListener('contextlost', this._onSprStale);
       x.scale(d, d);
       draw(x);
       c.__w = w; c.__h = h; c.__key = key;
@@ -3052,8 +3071,14 @@
       return c;
     }
 
+    _dropSprites() {
+      if (!this.canvas) return;
+      this._spr.clear(); this._lay = null;
+      this.requestRender();
+    }
+
     _measure(font, text) {
-      if (!this._mctx) this._mctx = document.createElement('canvas').getContext('2d');
+      if (!this._mctx) this._mctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
       this._mctx.font = font;
       return this._mctx.measureText(text).width;
     }
