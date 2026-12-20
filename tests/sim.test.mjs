@@ -494,3 +494,16 @@ describe('ciclo di gioco lato app (passo D2a)', () => {
       .toBe(O.game.timeImpulsi);
   });
 });
+
+describe('etichette della mappa galassia: sprite robusti', () => {
+  it('sprite su CPU e cache rifatta su perdita di contesto, ritorno visibile, webfont', () => {
+    const fs = require('fs'), path = require('path');
+    const src = fs.readFileSync(path.join(path.dirname(require.resolve('./harness.cjs')), '..', 'js', 'galaxy-map.js'), 'utf8');
+    const spr = src.slice(src.indexOf('    _sprite(key, w, h, draw) {'), src.indexOf('    _measure(font, text) {'));
+    expect(spr).toMatch(/getContext\('2d', \{ willReadFrequently: true \}\)/);
+    expect(spr).toMatch(/addEventListener\('contextlost', this\._onSprStale\)/);
+    for (const ev of ['contextlost', 'contextrestored', 'visibilitychange', 'loadingdone']) {
+      expect(src).toContain("addEventListener('" + ev + "'");
+    }
+  });
+});

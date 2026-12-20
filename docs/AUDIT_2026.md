@@ -524,6 +524,56 @@ Screenshot (stesso seme, 1920×1080, solo il riquadro della mappa, PNG a 256 col
   piazzamento cambia (nessuna dissolvenza fra un frame e l'altro).
 - Non toccati: popup flotta, picking, doppio clic, vista Imperi (heatmap), system-view.
 
+## 7g. Fix: etichette della mappa con lettere coperte da blocchi neri (2026-12-20)
+
+**Segnalazione:** nella vista gruppo stellare alcuni nomi di sistema hanno lettere sostituite da blocchi neri pieni
+("Mimo■a II", "■oma■haus"), non tutti; le etichette delle flotte sono pulite; intermittente. Device/browser non noti.
+
+**Causa — non riprodotta.** [Certo] In Chromium headless non l'ho riprodotta: 1.200 passi casuali di zoom/pan/cambio
+gruppo/resize, ogni sprite creato (40–60 per giro) confrontato al pixel con lo stesso testo ridisegnato su un canvas CPU,
+con GPU predefinita, `--disable-gpu` e rasterizzazione GPU forzata su SwiftShader: 0 sprite diversi. In headless però non
+c'è una GPU vera, quindi questo non esclude la causa più probabile.
+- [Probabile] **Riempimento del testo perso nella rasterizzazione GPU dello sprite.** Lo sprite è contorno nero spesso
+  (`lineWidth ≥ 3`) + riempimento chiaro: se il riempimento di un glifo manca resta una macchia nera grande quanto la
+  lettera, cioè esattamente il "■". Le etichette delle flotte usano gli stessi `strokeText`+`fillText` ma direttamente sul
+  canvas della mappa, ridisegnate a ogni frame: un glifo sbagliato dura un frame. Gli sprite (passo C, §7f) sono disegnati
+  una volta e riusati, quindi un errore di un attimo (cache dei glifi della GPU, risorse liberate dal browser, contesto
+  perso e ripristinato a metà) resta a schermo finché la cache non si svuota. Questo spiega anche "intermittente" e "solo
+  alcune etichette".
+- [Ipotesi scartata] Ordine di disegno: dopo le etichette si disegnano solo nodi colorati, quadratini delle civiltà
+  (colorati), flotte e stazioni; nessun elemento scuro e pieno, e il piazzamento evita i nodi.
+- [Ipotesi debole] Webfont caricato in parte: darebbe lettere in un font di ripiego, leggibili, non blocchi. Coperto lo
+  stesso (sotto). Misura e disegno con contesti diversi: ora usano lo stesso tipo di canvas (CPU).
+
+**Rimedio** (`js/galaxy-map.js`, nessun cambio d'aspetto voluto):
+- canvas degli sprite e di misura con `getContext('2d', { willReadFrequently: true })`: restano in memoria CPU, il testo è
+  rasterizzato dal motore software del browser, niente cache dei glifi della GPU né contenuto GPU da perdere;
+- cache degli sprite rifatta da capo su `contextlost`/`contextrestored` (canvas della mappa e sprite), quando la scheda torna
+  visibile (`visibilitychange`) e quando arrivano webfont (`document.fonts` `loadingdone`, oltre a `fonts.ready`);
+- test statico in `tests/sim.test.mjs` che vieta di tornare indietro.
+
+**Misure** (Chromium headless, SwiftShader, seme `orion-fase4`, tutti i sistemi rilevati, 50 etichette a zoom gruppo 2,5×,
+12 a 5×; render + lettura di 1 px; 3 esecuzioni, intervallo delle mediane; prima = `main`):
+
+| Misura | Prima | Dopo |
+|---|---|---|
+| gruppo, cache fredda, DPR 1 / 2 | 7,0–7,8 / 12,2–14,3 ms | 6,8–8,0 / 12,9–13,5 ms |
+| gruppo, cache calda, DPR 1 / 2 | 2,4–2,5 / 5,7–6,6 ms | 2,1–2,6 / 5,2–6,3 ms |
+| vicina, cache calda, DPR 1 / 2 | 1,5–1,8 / 3,7–4,7 ms | 1,5–1,9 / 3,6–4,2 ms |
+| `bench-galaxy.cjs` (4–7 etichette) | uguale nel rumore | uguale nel rumore |
+| immagine del canvas (hash), DPR 1 e 2 | — | identica al pixel |
+
+`ui-shots` + `ui-diff`: 23 schermate, 0,00% ovunque. Smoke `--strict` verde a 1920×1080 e 1024×768.
+
+**Limiti.**
+- [Certo] La causa non è dimostrata: il rimedio toglie il meccanismo più probabile e rende ogni errore temporaneo, ma
+  senza riproduzione non posso dire che il bug sia sparito. Se ricompare serve sapere browser, sistema e GPU.
+- [Probabile] Su GPU vera ogni sprite CPU va caricato come texture al primo disegno (una volta, poi resta in cache finché
+  lo sprite non cambia); in headless non si misura. Con 50–65 sprite piccoli il costo atteso è trascurabile.
+- [Ipotesi] Safari/iPadOS: `willReadFrequently` è supportato da Safari 16+, ma non ho modo di verificare che tenga gli
+  sprite fuori dalla GPU; lì resta lo svuotamento della cache su visibilità/contesto.
+- La cache si rifà a ogni ritorno sulla scheda: ~5 ms una tantum (cache fredda meno calda, misura sopra).
+
 ## 8. Decisioni utente (2026-11-20)
 
 1. **B3 (Iperguida IA):** ✅ correggere — `tempoLeg` riceve il moltiplicatore come parametro; le IA non beneficiano più della tech del giocatore. Cambio di gameplay accettato.
