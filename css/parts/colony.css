@@ -107,10 +107,13 @@
   flex-wrap: wrap;
   gap: var(--sp-3) var(--sp-5);
   margin: var(--sp-1) 0 var(--sp-4);
-  font-size: var(--fs-base);
+  /* Chip solo informative: un gradino sotto il body (--fs-sm, UI_GUIDE §2)
+     della plancia, per lasciare spazio alle righe operative (richiesta utente
+     2026-12). Le icone risorsa dentro (.res-icon) ereditano e scalano. */
+  font-size: var(--fs-sm);
 }
 .cantieri-cap {
-  padding: var(--sp-px) var(--sp-4);
+  padding: var(--sp-px) var(--sp-3);
   background: rgb(var(--c-violet-rgb) / 0.1);
   border: 1px solid rgb(var(--c-violet-rgb) / 0.28);
   border-radius: var(--radius-pill);
