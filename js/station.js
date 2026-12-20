@@ -260,9 +260,6 @@
 
   function nextId(game) {
     return 'station-' + ORION.idSeq.next(game, 'station');
-    if (!game.idSeq) game.idSeq = {};
-    game.idSeq.station = (game.idSeq.station | 0) + 1;
-    return 'station-' + game.idSeq.station;
   }
 
   /* Fonda una stazione: paga dalla colonia, entra in fase 'building'.

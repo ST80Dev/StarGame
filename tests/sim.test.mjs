@@ -153,6 +153,85 @@ describe('comandi (livello comandi, Revisione 2026)', () => {
     expect(game.battles.length).toBe(0);
     expect(civ.truceUntil).toBe(game.timeImpulsi + 200);
   });
+
+  /* Passo D2b: ogni comando rifiutato lascia lo stato identico. */
+  const snap = (O, game) => JSON.stringify(O.save.serialize(game));
+
+  it('colonize rifiutato: stato invariato', () => {
+    const { O, game, home, fleet, planet } = withColonialFleet('cmd-col3');
+    Object.assign(home.stock, { met: 0, en: 0, food: 0, water: 0 });
+    const before = snap(O, game);
+    expect(O.commands.colonize(game, planet, fleet, 0).ok).toBe(false);
+    expect(snap(O, game)).toBe(before);
+  });
+
+  it('payTribute rifiutato (risorse/assedio assente): stato invariato', () => {
+    const { O, game } = fresh('cmd-trib2');
+    O.time.advance(game, 80);
+    const key = game.homePlanetKey, home = game.colonies[key];
+    Object.assign(home.stock, { met: 0, en: 0 });
+    game.battles.push({ id: 'b1', attackerKind: 'ai', attackerCiv: game.civs[0].id, colonyKey: key, systemId: game.galaxy.homeId,
+      attacker: { combatants: [{ hp: 100 }] }, status: 'active', round: 1, nextRoundAt: 999, log: [] });
+    const before = snap(O, game);
+    expect(O.commands.payTribute(game, 'b1')).toEqual({ ok: false, reason: 'Risorse insufficienti per il tributo' });
+    expect(O.commands.payTribute(game, 'nope')).toEqual({ ok: false, reason: 'gone' });
+    expect(snap(O, game)).toBe(before);
+  });
+
+  function withHangar(seed) {
+    const { O, game } = fresh(seed);
+    O.time.advance(game, 80);
+    const key = game.homePlanetKey, home = game.colonies[key];
+    home.ships.coloniale = 1;
+    for (let i = 0; i < 4; i++) home.crews.explorer.push({ id: O.idSeq.nextCrewId(game), xp: 1 });
+    return { O, game, key, home };
+  }
+
+  it('assembleColonialFleet: 1 Pioniere + 4 equipaggi in una flotta nuova', () => {
+    const { O, game, key, home } = withHangar('cmd-asm');
+    const nFleets = game.fleets.length, crewBefore = home.crews.explorer.length;
+    const r = O.commands.assembleColonialFleet(game, key);
+    expect(r.ok).toBe(true);
+    expect(game.fleets.length).toBe(nFleets + 1);
+    expect(O.fleet.fleetHasColonial(r.fleet)).toBe(true);
+    expect(r.fleet.crew.length).toBe(4);
+    expect(home.ships.coloniale).toBe(0);
+    expect(home.crews.explorer.length).toBe(crewBefore - 4);
+  });
+
+  it('assembleColonialFleet rifiutato: niente Pioniere / equipaggio / colonia → stato invariato', () => {
+    const { O, game, key, home } = withHangar('cmd-asm2');
+    let before = snap(O, game);
+    expect(O.commands.assembleColonialFleet(game, 'x:y')).toEqual({ ok: false, reason: 'Colonia origine non valida' });
+    expect(snap(O, game)).toBe(before);
+    home.crews.explorer.length = 3;
+    before = snap(O, game);
+    expect(O.commands.assembleColonialFleet(game, key)).toEqual({ ok: false, reason: 'Equipaggio insufficiente in accademia' });
+    expect(snap(O, game)).toBe(before);
+    home.ships.coloniale = 0;
+    before = snap(O, game);
+    expect(O.commands.assembleColonialFleet(game, key)).toEqual({ ok: false, reason: 'Pioniere non più disponibile in hangar' });
+    expect(snap(O, game)).toBe(before);
+  });
+
+  it('renameFleet: rifila spazi, tronca a 40; vuoto → rifiutato, stato invariato', () => {
+    const { O, game, fleet } = withColonialFleet('cmd-ren');
+    const r = O.commands.renameFleet(game, fleet, '  Ala Nord  ');
+    expect(r).toEqual({ ok: true, name: 'Ala Nord' });
+    expect(fleet.name).toBe('Ala Nord');
+    expect(O.commands.renameFleet(game, fleet, 'x'.repeat(60)).name.length).toBe(40);
+    const before = snap(O, game);
+    expect(O.commands.renameFleet(game, fleet, '   ')).toEqual({ ok: false, reason: 'Nome vuoto' });
+    expect(O.commands.renameFleet(game, null, 'A')).toEqual({ ok: false, reason: 'Flotta non trovata' });
+    expect(snap(O, game)).toBe(before);
+  });
+
+  it('nessun handler di main.js assegna fleet.name o ricalcola canPay a mano', () => {
+    const fs = require('node:fs');
+    const src = fs.readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+    expect(src).not.toMatch(/fleet\.name\s*=[^=]/);
+    expect(src).not.toMatch(/stockHome\.\w+\s*>=/);
+  });
 });
 
 describe('viaggi: durata unica e rischio (Revisione 2026, A+B)', () => {

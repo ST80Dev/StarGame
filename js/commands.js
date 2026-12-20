@@ -141,6 +141,52 @@
     return { ok: true, intra: intra, path: r.path || null, cohesionHits: cohesionHits };
   }
 
+  /* Quick path del picker (sessione 2026-06-15): assembla al volo una flotta
+     con 1 Pioniere dall'hangar + 4 equipaggi dall'accademia della colonia.
+     Se un'assegnazione fallisce la flotta appena creata viene sciolta.
+     Senza nome esplicito: riceve il callsign "Pioniere N" da colonize(). */
+  const COLONIAL_CREW_NEED = 4;  /* crew richiesto per la classe coloniale */
+  function assembleColonialFleet(g, colonyKey) {
+    const F = ORION.fleet;
+    if (!g || !F) return { ok: false, reason: null };
+    const colony = g.colonies && g.colonies[colonyKey];
+    if (!colony) return { ok: false, reason: 'Colonia origine non valida' };
+    /* Pre-check: hangar + crew ancora disponibili (potrebbero essere stati
+       consumati da un'altra azione tra il render del picker e il click). */
+    if (!colony.ships || (colony.ships.coloniale || 0) < 1) {
+      return { ok: false, reason: 'Pioniere non più disponibile in hangar' };
+    }
+    const crewPool = (colony.crews && colony.crews.explorer) || [];
+    if (crewPool.length < COLONIAL_CREW_NEED) {
+      return { ok: false, reason: 'Equipaggio insufficiente in accademia' };
+    }
+    const cr = F.createFleet(g, colonyKey, null);
+    if (!cr.ok) return { ok: false, reason: 'Creazione flotta: ' + (cr.reason || 'errore') };
+    const fleet = cr.fleet;
+    if (!fleet) return { ok: false, reason: 'Errore interno: flotta non creata' };
+    const aShip = F.assignShips(g, fleet, colonyKey, 'coloniale', 1);
+    if (!aShip.ok) {
+      F.dissolveFleet(g, fleet);
+      return { ok: false, reason: 'Assegnazione Pioniere: ' + (aShip.reason || 'errore') };
+    }
+    const aCrew = F.assignCrew(g, fleet, colonyKey, COLONIAL_CREW_NEED);
+    if (!aCrew.ok) {
+      F.dissolveFleet(g, fleet);
+      return { ok: false, reason: 'Assegnazione equipaggio: ' + (aCrew.reason || 'errore') };
+    }
+    return { ok: true, fleet: fleet };
+  }
+
+  /* ---------------- Rinomina flotta (#88) ---------------- */
+  const FLEET_NAME_MAX = 40;
+  function renameFleet(g, fleet, name) {
+    if (!g || !fleet) return { ok: false, reason: 'Flotta non trovata' };
+    const nm = String(name == null ? '' : name).trim();
+    if (!nm) return { ok: false, reason: 'Nome vuoto' };
+    fleet.name = nm.slice(0, FLEET_NAME_MAX);
+    return { ok: true, name: fleet.name };
+  }
+
   /* ---------------- Tributo d'assedio (leva di recovery #22) ---------------- */
   function siegeTributeCost(battle) {
     const C = ORION.combat;
@@ -175,6 +221,10 @@
     COLONIST_COST_PER_LEVEL: COLONIST_COST_PER_LEVEL,
     colonizeCost: colonizeCost,
     colonize: colonize,
+    COLONIAL_CREW_NEED: COLONIAL_CREW_NEED,
+    assembleColonialFleet: assembleColonialFleet,
+    FLEET_NAME_MAX: FLEET_NAME_MAX,
+    renameFleet: renameFleet,
     siegeTributeCost: siegeTributeCost,
     payTribute: payTribute
   };
