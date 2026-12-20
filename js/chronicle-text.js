@@ -1088,6 +1088,13 @@
     }
   }
 
+  /* "Reputazione sale: fascia <A> → <B>." — il verso solo se il dato c'è. */
+  function thresholdText(what, d) {
+    const verso = d.direction === 'up' ? ' sale' : (d.direction === 'down' ? ' scende' : '');
+    return what + verso + ': fascia <strong>' + escapeHtml(d.fromBand || '—') + '</strong> → <strong>' +
+      escapeHtml(d.toBand || '—') + '</strong>.';
+  }
+
   /* =================================================================
      Azioni del giocatore e voci della shell (ex pushChronicle composte a
      mano negli handler di main.js). `d` = entry.data (testo grezzo).
@@ -1227,16 +1234,11 @@
         escapeHtml(d.target) + '</strong>' + (d.sysId >= 0 ? systemTagHtml(d.sysId) : '') +
         ' (' + escapeHtml(d.civName != null ? d.civName : '—') + ').', 'system'];
     },
-    /* M18: soglie di Reputazione/ICG (emesse da js/reputation.js). Prima di
-       D2c queste voci non avevano testo e la cronaca mostrava "undefined". */
-    'rep-threshold': function (d) {
-      return ['Reputazione: fascia <strong>' + escapeHtml(d.fromBand) + '</strong> → <strong>' +
-        escapeHtml(d.toBand) + '</strong>.', 'reputation'];
-    },
-    'icg-threshold': function (d) {
-      return ['Stabilità (ICG): fascia <strong>' + escapeHtml(d.fromBand) + '</strong> → <strong>' +
-        escapeHtml(d.toBand) + '</strong>.', 'reputation'];
-    }
+    /* M18: soglie di Reputazione/ICG (emesse da js/reputation.js con le
+       etichette di fascia REP_BAND_LABEL/ICG_BAND_LABEL). Prima di D2c queste
+       voci non avevano testo e la cronaca mostrava "undefined". */
+    'rep-threshold': function (d) { return [thresholdText('Reputazione', d), 'reputation']; },
+    'icg-threshold': function (d) { return [thresholdText('Indice di crisi (ICG)', d), 'reputation']; }
   };
 
   /* =================================================================

@@ -298,7 +298,7 @@ Passo D2c — cronaca salvata come dati (2026-12-20, PR su `claude/d2c-cronaca-d
   in `DEFAULT_AUTOPAUSE` (non nascono dal tick, non pausano mai). **Testo ad hoc residuo: zero**, nessun kind
   generico `note`. Un test vieta `pushChronicle(stringa)` in main.js.
 - `reputation.js` già scriveva voci a dati (`rep-threshold`/`icg-threshold`) ma senza testo: la cronaca mostrava
-  "undefined". Ora hanno una frase ("Reputazione/Stabilità (ICG): fascia A → B"): **unica differenza visibile**.
+  "undefined". Ora hanno una frase con le etichette di fascia di reputation.js e il verso ("Reputazione sale: fascia Neutrale → Stima", "Indice di crisi (ICG) scende: …"), approvata dalla MAIN: **unica differenza visibile**. Un test verifica che nessuna voce reale (3 partite × 3000 Ι, kind sintetici a campi pieni, azioni, soglie) mostri "undefined"/"NaN".
 - Partite in corso: al caricamento si scartano le voci HTML e le vecchie voci di reputazione senza `data` (niente
   conversione, decisione utente); se la cronaca resta vuota riparte dalla voce di benvenuto. Schema 100 invariato.
 - Verifica testo identico: baseline `tests/golden/chronicle-text.json` catturata dal codice di main@6bb1f7d prima del

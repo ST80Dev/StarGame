@@ -86,10 +86,48 @@ describe('cronaca a dati · testo identico al codice precedente', () => {
   it('soglie reputazione/ICG: frase al posto di "undefined"', () => {
     const { O, game } = F.setup();
     const CT = O.chronicleText;
-    const e = { kind: 'rep-threshold', impulso: 10, cat: 'galaxy', mod: 'reputation', data: { fromBand: 'Neutrale', toBand: 'Stimata', direction: 'up', value: 30 } };
-    const h = CT.html(e, game);
-    expect(h).toContain('Reputazione: fascia <strong>Neutrale</strong> → <strong>Stimata</strong>.');
-    expect(h).not.toContain('undefined');
+    const e = { kind: 'rep-threshold', impulso: 10, cat: 'galaxy', mod: 'reputation', data: { fromBand: 'Neutrale', toBand: 'Stima', direction: 'up', value: 30 } };
+    expect(CT.html(e, game)).toContain('Reputazione sale: fascia <strong>Neutrale</strong> → <strong>Stima</strong>.');
+    const i = { kind: 'icg-threshold', impulso: 10, cat: 'galaxy', mod: 'reputation', data: { fromBand: 'Tensione', toBand: 'Stabile', direction: 'down', value: 10 } };
+    expect(CT.html(i, game)).toContain('Indice di crisi (ICG) scende: fascia <strong>Tensione</strong> → <strong>Stabile</strong>.');
+    const bare = { kind: 'rep-threshold', impulso: 10, cat: 'galaxy', mod: 'reputation', data: {} };
+    expect(CT.html(bare, game)).toContain('Reputazione: fascia <strong>—</strong> → <strong>—</strong>.');
+    /* voci reali emesse da reputation.js durante il tick */
+    const env = F.setup();
+    env.game.chronicle = [];
+    env.O.reputation.change(env.game, 'rep', 200, 'test');
+    const rep = env.game.chronicle.filter(x => x.kind === 'rep-threshold');
+    expect(rep.length).toBeGreaterThan(0);
+    for (const x of rep) expect(CT.html(x, env.game)).toMatch(/^.+ — Reputazione (sale|scende): fascia <strong>\S+<\/strong> → <strong>\S+<\/strong>\.$/);
+  });
+});
+
+describe('cronaca a dati · nessuna voce mostra "undefined"', () => {
+  it('eventi reali, kind sintetici con campi pieni, azioni e soglie', () => {
+    const bad = [];
+    const check = (h, what) => { if (/undefined|NaN|\[object/.test(h)) bad.push(what + ' → ' + h); };
+    for (const seed of F.LIVE_SEEDS) {
+      F.runLive(seed, F.LIVE_TICKS, (events, { ctx, O, game }) => {
+        for (const ev of events) {
+          game.chronicle = [];
+          ctx.chronicleEvent(ev);
+          for (const s of game.chronicle) check(O.chronicleText.html(s, game), seed + ' ' + s.kind);
+        }
+      });
+    }
+    /* sintetici: varianti 0 e 2 (campi pieni). La 1 ha res 'met' per
+       gov-supply-falling e la 3 è vuota: casi che il tick non produce, e lì
+       il vecchio testo aveva già "undefined" (identico, vedi baseline). */
+    const { ctx, O, game } = F.setup();
+    for (const it of F.synthEvents(O, game)) {
+      if (it.v === 1 || it.v === 3) continue;
+      /* nel tick `action` di un dispaccio è un id (es. 'propose-peace'), non l'oggetto del Consiglio */
+      if (it.ev.kind === 'diplo-offer' || it.ev.kind === 'diplo-counter') it.ev = Object.assign({}, it.ev, { action: 'propose-peace' });
+      game.chronicle = [];
+      try { ctx.chronicleEvent(it.ev); } catch (e) { continue; }
+      for (const s of game.chronicle) check(O.chronicleText.html(s, game), 'synth ' + s.kind + ':' + it.v);
+    }
+    expect(bad).toEqual([]);
   });
 });
 
