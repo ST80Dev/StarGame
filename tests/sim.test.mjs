@@ -535,6 +535,78 @@ describe('funzioni della shell condivise: solo via ORION.ui', () => {
   });
 });
 
+describe('chiamate a funzioni locali fuori dalla loro closure', () => {
+  /* Bug trovato in D2b: main.js chiamava render() in due handler dove nessuna
+     funzione render era visibile (esiste solo dentro altre viste) → ReferenceError
+     dopo aver già salvato. Il controllo: ogni chiamata f() a un nome dichiarato
+     come funzione annidata da qualche parte nel file deve vedere una
+     dichiarazione di f nella propria catena di scope. */
+  it('nessun js/*.js chiama una funzione annidata non visibile', async () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { parseAst } = await import('rollup/parseAst');
+    const dir = new URL('../js/', import.meta.url).pathname;
+    const bad = [];
+    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
+      const ast = parseAst(fs.readFileSync(path.join(dir, file), 'utf8'));
+      const nested = new Set();
+      const declared = node => {
+        const out = new Set();
+        const add = pat => {
+          if (!pat) return;
+          if (pat.type === 'Identifier') out.add(pat.name);
+          else if (pat.type === 'ObjectPattern') pat.properties.forEach(p => add(p.value || p.argument));
+          else if (pat.type === 'ArrayPattern') pat.elements.forEach(add);
+          else if (pat.type === 'AssignmentPattern') add(pat.left);
+          else if (pat.type === 'RestElement') add(pat.argument);
+        };
+        (node.params || []).forEach(add);
+        if (node.type === 'FunctionExpression' && node.id) out.add(node.id.name);
+        if (node.type === 'CatchClause') add(node.param);
+        const body = node.type === 'CatchClause' ? node.body.body
+          : node.body && Array.isArray(node.body.body) ? node.body.body
+          : Array.isArray(node.body) ? node.body : [];
+        for (const st of body) {
+          if (st.type === 'FunctionDeclaration') out.add(st.id.name);
+          else if (st.type === 'VariableDeclaration') st.declarations.forEach(d => add(d.id));
+          else if (st.type === 'ClassDeclaration') out.add(st.id.name);
+        }
+        /* var/function annidati in blocchi: hoisting a livello di funzione (approssimato). */
+        return out;
+      };
+      const calls = [];
+      const walk = (node, scopes, depth) => {
+        if (!node || typeof node.type !== 'string') return;
+        let sc = scopes;
+        const isFn = /Function/.test(node.type) || node.type === 'Program';
+        if (isFn || node.type === 'BlockStatement' || node.type === 'CatchClause' || node.type === 'SwitchCase') {
+          const d = node.type === 'BlockStatement' ? declared({ body: node.body })
+            : node.type === 'SwitchCase' ? declared({ body: node.consequent }) : declared(node);
+          sc = scopes.concat([d]);
+        }
+        if (node.type === 'FunctionDeclaration' && depth > 0) nested.add(node.id.name);
+        if (node.type === 'CallExpression' && node.callee.type === 'Identifier') {
+          calls.push({ name: node.callee.name, scopes: sc, pos: node.start });
+        }
+        for (const k of Object.keys(node)) {
+          const v = node[k];
+          if (Array.isArray(v)) v.forEach(c => walk(c, sc, depth + (isFn && node.type !== 'Program' ? 1 : 0)));
+          else if (v && typeof v.type === 'string') walk(v, sc, depth + (isFn && node.type !== 'Program' ? 1 : 0));
+        }
+      };
+      /* I moduli IIFE hanno il corpo in una funzione: la profondità 1 è il "top level" del modulo. */
+      const iife = ast.body.length && ast.body.every(st => st.type !== 'FunctionDeclaration');
+      walk(ast, [], iife ? -1 : 0);
+      for (const c of calls) {
+        if (!nested.has(c.name)) continue;
+        if (c.scopes.some(s => s.has(c.name))) continue;
+        bad.push(file + ':' + c.name + '@' + c.pos);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
 describe('ciclo di gioco lato app (passo D2a)', () => {
   it('ORION.time espone solo l\'orchestratore e nessun file usa gli alias rimossi', () => {
     const fs = require('fs'), path = require('path');

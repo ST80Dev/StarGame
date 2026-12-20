@@ -262,6 +262,17 @@ Passo D2b — azioni del giocatore in `js/commands.js` (2026-12-20, PR su `claud
   un'approssimazione voluta: senza flotta scelta l'anteprima fa pagare la home e non conta i coloni; il picker
   ricalcola sulla colonia d'origine della flotta e sul carico reale.
 - `station.nextId`: tolte 3 righe irraggiungibili dopo il `return`.
+- Fix (richiesto dalla sessione MAIN dopo la segnalazione in questa PR): due handler di main.js chiamavano
+  `render()`, che a quel livello non esiste (vive solo dentro altre viste), quindi dopo aver salvato lanciavano un
+  ReferenceError e la vista non si aggiornava. Erano il dono diplomatico (ora `updateGlobalResourceHud()` +
+  `renderCivView(stage)`, come `runDiplomacyAction`) e le azioni sul fenomeno (ora HUD risorse + `renderLeftPanel()`,
+  il popup era già ridisegnato). Un test statico in `tests/sim.test.mjs` (parser di rollup) vieta in tutti i
+  `js/*.js` le chiamate a funzioni annidate non visibili dallo scope della chiamata. Verificato con Playwright:
+  prima `render is not defined`, dopo nessun errore.
+- **Trovato, non corretto (cambia il gameplay):** in `js/diplomacy.js` (~863, `tick`) l'esecuzione di un tradimento
+  usa `civ` invece di `c` → ReferenceError dentro il tick. Riprodotto headless: l'Impulso si interrompe dopo aver già
+  messo la relazione in guerra e tolto il preavviso, ma prima di reputazione, trattato di passaggio ed eventi in
+  cronaca. Il golden non passa da questo ramo.
 - Test: 7 casi nuovi in `tests/sim.test.mjs` (ok, rifiutato con `reason`, stato serializzato identico dopo il
   rifiuto, per colonize/payTribute/assembleColonialFleet/renameFleet; un test vieta `fleet.name =` e il
   ricalcolo `stockHome.x >=` in main.js). Golden invariato; smoke `--strict` verde a 1920×1080 e 1024×768; prova a

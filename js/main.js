@@ -8794,7 +8794,8 @@ function renderCivView(stage) {
         const r = ORION.diplomacy.appease(g, civ, evts);
         if (!r.ok) { showToast(r.reason || 'Impossibile inviare il dono'); return; }
         evts.forEach(function (e) { chronicleEvent(e); });
-        persistGame(g); render();
+        /* Il dono paga met/en: HUD risorse + ridisegno della vista Civiltà. */
+        persistGame(g); updateGlobalResourceHud(); renderCivView(stage);
       });
     });
   }
@@ -16682,7 +16683,9 @@ function _renderPhenomenonPopup(id, screenX, screenY) {
     persistGame(g);
     if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
     _renderPhenomenonPopup(id);  // refresh in-place (stato avanzato)
-    render();
+    /* Le ricompense finiscono nello stock: HUD risorse + pannello sinistro. */
+    updateGlobalResourceHud();
+    renderLeftPanel();
   }
   const sb = node.querySelector('[data-action="phen-scan"]');
   if (sb && !sb.disabled) sb.addEventListener('click', function () {
