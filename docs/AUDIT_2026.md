@@ -197,7 +197,7 @@ colonizzazione senza flotta) · motore d'assedio unico (cap 12 round uniformato,
 · `js/commands.js` (colonizzazione, tributo) + `js/fleet-naming.js` · `galaxy.bfsPath`, `util.civById`.
 Netto: circa −2.600 righe JS/CSS/HTML.
 
-Rimandato (motivo): cronaca come `{kind,data}` (tocca ~870 righe di formattazione UI, meglio con Preact) ·
+Rimandato (motivo): ~~cronaca come `{kind,data}`~~ (D2c) ·
 `legDuration` unico (cambia le probabilità d'incidente reali: decisione di gameplay) · ~~`canPay/pay` unico~~ (D1) ·
 ~~façade disposizione/relazione~~ (D1; reputazione/ICG hanno già `reputation.change`) · scomposizione `main.js`
 (~~`time.js`~~: D1).
@@ -279,6 +279,42 @@ Passo D2b — azioni del giocatore in `js/commands.js` (2026-12-20, PR su `claud
   mano con Playwright di quick-colonize e rinomina dalla UI.
 - Preesistente, non toccato: a Impulso 0 la capitale è in Insediamento, il quick path la esclude e il toast dice
   «manca equipaggio» anche con 4 esploratori in accademia (messaggio fuorviante).
+
+Passo D2c — cronaca salvata come dati (2026-12-20, PR su `claude/d2c-cronaca-dati`):
+- Formato: `game.chronicle[]` = `{ kind, impulso, cat, mod, data, snap?, target? }`. `data` è la proiezione
+  dell'evento sui soli campi che il testo legge (testo grezzo e numeri; pianeta/colonia/figura/rapporto ridotti ai
+  campi usati); `snap` congela all'emissione le letture di **stato mutabile** che il testo faceva al volo (rango di
+  conoscenza di una civiltà per la misteriosità #34, consigliere in carica, nome di una stazione, etichette di ruolo
+  di Comandante/figura, nome di una civiltà per id). Senza `snap` il testo di una voce vecchia cambierebbe nel tempo
+  (es. "una potenza ignota" che diventa il nome vero dopo il contatto): con i dati "puri" non sarebbe più identico.
+  Nomi di sistemi/pianeti e sigle di regione si rileggono dalla partita (derivano dal seed).
+- `js/chronicle-text.js` (IIFE, prima di save.js): `capture(ev)`, `render(entry, game, {live, src})` → `{ html, mod,
+  fx }` (pura, nessun DOM), `html(entry, game)` con cache per voce, `entry(kind, impulso, data)` per le azioni.
+  Contiene il corpo ex `_chronicleEventBody` (~850 righe, port meccanico: `pushChronicle` → risultato, tutorial/mappa/
+  ultima battaglia/sconfitta → effetti dichiarati `fx` eseguiti da main.js solo all'emissione) e gli helper di formato
+  (tag regione, nomi da chiave, glifi risorsa, unità DS, testi del Consiglio): main.js delega, nessuna copia.
+- Le 30 `pushChronicle('<html>…')` composte a mano negli handler di main.js (+ la voce di benvenuto) sono diventate
+  kind a dati: `game-start` e 30 `cmd-*` (`chronicleAction(kind, data)`), con etichetta in `KIND_LABELS` e `false`
+  in `DEFAULT_AUTOPAUSE` (non nascono dal tick, non pausano mai). **Testo ad hoc residuo: zero**, nessun kind
+  generico `note`. Un test vieta `pushChronicle(stringa)` in main.js.
+- `reputation.js` già scriveva voci a dati (`rep-threshold`/`icg-threshold`) ma senza testo: la cronaca mostrava
+  "undefined". Ora hanno una frase ("Reputazione/Stabilità (ICG): fascia A → B"): **unica differenza visibile**.
+- Partite in corso: al caricamento si scartano le voci HTML e le vecchie voci di reputazione senza `data` (niente
+  conversione, decisione utente); se la cronaca resta vuota riparte dalla voce di benvenuto. Schema 100 invariato.
+- Verifica testo identico: baseline `tests/golden/chronicle-text.json` catturata dal codice di main@6bb1f7d prima del
+  cambio — 174 kind × 4 varianti di campi (pieni, civiltà avvistata, civiltà ignota, evento vuoto: 696 casi, anche i
+  kind "rumore") + eventi reali di 3 partite × 3000 Ι (hash dell'HTML, mod, sezione, target). Identico tutto, salvo
+  le due soglie sopra. Nel browser: stessa partita (seed fisso, 40 "prossimo evento") prima/dopo → HTML della lista
+  cronaca identico byte per byte, live e dopo reload; `ui-shots` + `ui-diff` 0,00% su 23 viste a 1920×1080 e 1024×768.
+- Misura: cronaca nel save, 40 voci a Ι 6904, **10.262 → 7.205 byte (−30%)**.
+- Golden invariato senza `golden:write`: `tests/golden/replay.cjs` esclude già la sezione `chronicle` (che nella
+  simulazione headless contiene solo le soglie di reputazione). Ora che è a dati si potrebbe includerla: rigenera la
+  baseline, va deciso a parte.
+- Limiti: i 30 `cmd-*` sono porting riga per riga verificati con un test (testo non vuoto, niente
+  `undefined`/`NaN`, etichetta e auto-pausa presenti), **non** confrontati col vecchio codice (servirebbe la UI
+  per ogni handler). Una voce si rigenera a schermo: se in futuro cambia una frase nel modulo, cambia anche nelle
+  voci già salvate (voluto: il save contiene fatti, non testo). Inserimento DOM "live" (cronaca aperta sulla stessa
+  sezione): ora passa da `chronicleEntryHtml`, l'ordine delle classi del `<li>` cambia (nessun effetto CSS).
 
 Fix vista sistema (2026-12-15): hit-test con priorità all'oggetto puntiforme più vicino (pianeti, lune, marker
 anomalia) sulle cinture; anomalie selezionabili (scheda info). Anomalie riposizionate a valle in `system.js` lontano da

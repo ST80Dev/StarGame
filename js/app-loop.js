@@ -130,6 +130,18 @@
     'fsp-contact': false, 'fsp-scanned': false, 'fsp-revealed': true, 'fsp-claimed': false, 'fsp-lost': true,
     /* Campo di prossimità (richiesta utente 2026-06-29): nudge ambientale, minore → OFF. */
     'fsp-ambient': false,
+    /* D2c: voci di cronaca delle azioni del giocatore (kind `cmd-*`) e
+       della shell: non nascono dal tick, quindi non mettono mai in pausa —
+       registrate qui per completezza (convenzione CLAUDE.md). */
+    'game-start': false, 'cmd-capital-declare': false, 'cmd-figure-release': false, 'cmd-council-elevate': false,
+    'cmd-figure-assign': false, 'cmd-colonize': false, 'cmd-colonize-cohesion': false, 'cmd-fleet-dissolve': false,
+    'cmd-fleet-return': false, 'cmd-expedition-launch': false, 'cmd-trade-route': false, 'cmd-victory-focus': false,
+    'cmd-victory-unfocus': false, 'cmd-mekhari-hunter': false, 'cmd-mekhari-smuggle': false,
+    'cmd-mekhari-locate': false, 'cmd-mekhari-profile': false, 'cmd-mekhari-rumor': false,
+    'cmd-siege-tribute': false, 'cmd-colony-evacuate': false, 'cmd-fleet-recall': false, 'cmd-crisis-choice': false,
+    'cmd-waste-deal': false, 'cmd-trade-agreement': false, 'cmd-fleet-convoy': false, 'cmd-fleet-reverse': false,
+    'cmd-officer-assign': false, 'cmd-officer-release': false, 'cmd-fleet-garrison': false, 'cmd-fleet-recon': false,
+    'cmd-fleet-attack': false,
     /* Fase B (decisione #46): tappa intermedia raggiunta. Default OFF —
        non interrompiamo a ogni waypoint, può essere una rotta lunga. L'arrivo
        finale e la `route-complete` continuano a fermare il tempo. */

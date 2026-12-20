@@ -221,25 +221,8 @@ function chronicleCategoryFromMod(mod) {
 ORION.chronicleUnread = { galaxy: false, colony: false };
 ORION.chronicleSection = 'galaxy';
 
-/* Misteriosità voci AI lontane (decisione #34, R2):
-   - rank 0 (sconosciuta): nome e regione velati ("una potenza ignota",
-     "regioni non cartografate");
-   - rank 1 (avvistata): nome reale, regione attenuata ("regioni remote");
-   - rank ≥ 2 (contatto): testo pieno.
-   Si applica a civ-expand, civ-emerged, civ-war, civ-fallen — eventi che
-   possono parlare di civiltà mai incontrate direttamente. */
-function chronicleCivKnowRank(civName) {
-  if (!civName || !ORION.game || !Array.isArray(ORION.game.civs)) return 0;
-  const c = ORION.game.civs.find(function (x) { return x.name === civName; });
-  if (!c) return 0;
-  return (ORION.ai && ORION.ai.knowledgeRank) ? ORION.ai.knowledgeRank(c) : 3;
-}
-function chronicleMysteryCiv(civName, regionLabel) {
-  const rank = chronicleCivKnowRank(civName);
-  if (rank >= 2) return { name: escapeHtml(civName || '—'), region: escapeHtml(regionLabel || '—'), mystery: false };
-  if (rank >= 1) return { name: escapeHtml(civName || '—'), region: 'regioni remote', mystery: true };
-  return { name: 'una potenza ignota', region: 'regioni non cartografate', mystery: true };
-}
+/* Misteriosità voci AI lontane (decisione #34, R2): vive in
+   js/chronicle-text.js (rango di conoscenza congelato nella voce). */
 
 /* ID civ dato il nome — restituisce l'id solo se conosciuta almeno come
    "spotted" (rank ≥ 1). Coerente con la misteriosità: una voce con
@@ -1163,34 +1146,15 @@ function planetForColony(colony) {
    Smeraldo…). Per non perdere il contesto di "dove sei" lo mostriamo
    come un piccolo tag accessorio accanto al nome, non dentro al nome.
    --------------------------------------------------------------------- */
-function regionAcronymFor(sysId) {
-  const g = ORION.game;
-  if (!g) return '';
-  const sys = g.galaxy.systems[sysId];
-  if (!sys) return '';
-  const grp = findGroup(sys.cluster);
-  return (grp && grp.acronym) || '';
-}
+function regionAcronymFor(sysId) { return ORION.chronicleText.regionAcronymFor(ORION.game, sysId); }
 
-function tagHtml(text) {
-  if (!text) return '';
-  return ' <span class="name-tag">' + text + '</span>';
-}
+function tagHtml(text) { return ORION.chronicleText.tagHtml(text); }
 
 /* Tag per il nome di un sistema: [VLV] */
-function systemTagHtml(sysId) {
-  return tagHtml(regionAcronymFor(sysId));
-}
+function systemTagHtml(sysId) { return ORION.chronicleText.systemTagHtml(ORION.game, sysId); }
 
 /* Tag per il nome di un pianeta/luna: [VLV·Vega II] */
-function bodyTagHtml(sysId) {
-  const g = ORION.game;
-  if (!g) return '';
-  const sys = g.galaxy.systems[sysId];
-  if (!sys) return '';
-  const acr = regionAcronymFor(sysId);
-  return tagHtml((acr ? acr + '·' : '') + sys.name);
-}
+function bodyTagHtml(sysId) { return ORION.chronicleText.bodyTagHtml(ORION.game, sysId); }
 
 /* --- Pannello: livello Galassia --- */
 function renderGalaxyPanel(title, content) {
@@ -2496,7 +2460,7 @@ function bindCapitalHandlers(host, planet, colony) {
     for (let i = 0; i < groups.length; i++) {
       if (groups[i].id === gid) { groupName = groups[i].name || groupName; break; }
     }
-    pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>' + escapeHtml(planet.name) + bodyTagHtml(planet.systemId) + '</strong> dichiarata capitale del <em>' + escapeHtml(groupName) + '</em> (transizione ' + cap.TRANSITION_DURATION + ' ' + iU() + ').', 'planet');
+    chronicleAction('cmd-capital-declare', { planetName: planet.name, sysId: planet.systemId, groupName: groupName, duration: cap.TRANSITION_DURATION });
     if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('capital');
     persistGame(g);
     updatePlanetUI();
@@ -2745,7 +2709,7 @@ function bindColonyFigureHandlers(host, planet, colony) {
   const rel = host.querySelector('[data-action="colfig-release"]');
   if (rel) rel.addEventListener('click', function () {
     ORION.colonyFigure.releaseFromColony(ORION.game, colony);
-    pushChronicle(ORION.calendar.currentDS(ORION.game) + ' — Figura di colonia sollevata dall\'incarico su <strong>' + escapeHtml(systemNameFromKey(ORION.game, colKey)) + '</strong>.', 'figure');
+    chronicleAction('cmd-figure-release', { colKey: colKey });
     persist(); renderPlanetColoniaTab(host, planet, colony);
   });
   const asg = host.querySelector('[data-action="colfig-assign"]');
@@ -2754,46 +2718,11 @@ function bindColonyFigureHandlers(host, planet, colony) {
   });
 }
 /* M14 Fase B2 (#78): testo dei suggerimenti del Consiglio della Civiltà. */
-const COUNCIL_RES_LABEL = { met: 'metalli', en: 'energia', food: 'cibo', water: 'acqua' };
 function councilAdviceParts(role, topic, ref, res) {
-  const g = ORION.game;
-  const adv = (ORION.council && g) ? ORION.council.advisorByRole(g, role) : null;
-  const who = adv ? (adv.label + ' ' + adv.name)
-    : ((ORION.council && ORION.council.ROLES[role]) ? ORION.council.ROLES[role].label : 'Consiglio');
-  const cn = ref ? systemNameFromKey(g, ref) : '';
-  const rl = res ? (COUNCIL_RES_LABEL[res] || res) : '';
-  let msg;
-  switch (topic) {
-    case 'incursion-inbound': msg = 'un\'incursione è in rotta' + (cn ? ' verso <strong>' + escapeHtml(cn) + '</strong>' : '') + '. Valuta rinforzi, richiamo flotte o evacuazione.'; break;
-    case 'pressure-high': msg = 'la pressione nemica è alta. Consolida sulla capitale o cerca tregue diplomatiche.'; break;
-    case 'colony-undefended': msg = '<strong>' + escapeHtml(cn) + '</strong> è priva di difese planetarie con il nemico vicino.'; break;
-    case 'scarcity-crit': msg = 'carestia critica di <strong>' + escapeHtml(rl) + '</strong> su <strong>' + escapeHtml(cn) + '</strong>: intervieni subito.'; break;
-    case 'scarcity-low': msg = 'scorte di <strong>' + escapeHtml(rl) + '</strong> in calo su <strong>' + escapeHtml(cn) + '</strong>.'; break;
-    case 'research-idle': msg = 'i laboratori producono ricerca ma nessun progetto è attivo. Scegli una tecnologia.'; break;
-    default: msg = 'segnala una situazione da valutare.';
-  }
-  return { who: who, msg: msg };
-}
-function councilAdviceHtml(ev) {
-  const p = councilAdviceParts(ev.role, ev.topic, ev.ref, ev.res);
-  return '<strong>' + escapeHtml(p.who) + '</strong>: ' + p.msg;
-}
-function councilWho(role) {
-  const g = ORION.game;
-  const adv = (ORION.council && g) ? ORION.council.advisorByRole(g, role) : null;
-  return adv ? (adv.label + ' ' + adv.name)
-    : ((ORION.council && ORION.council.ROLES[role]) ? ORION.council.ROLES[role].label : 'Consiglio');
+  return ORION.chronicleText.councilAdviceParts(ORION.game, role, topic, ref, res);
 }
 /* Descrizione di un'azione preparata dal Consiglio (proposta o autonoma). */
-function councilActionDesc(action) {
-  const g = ORION.game;
-  if (!action) return '';
-  if (action.type === 'diplo') return 'una <strong>proposta di pace</strong> con <strong>' + escapeHtml(action.civName || '—') + '</strong>';
-  if (action.type === 'trade-route') return 'una <strong>rotta</strong> di ' + escapeHtml(COUNCIL_RES_LABEL[action.resource] || action.resource) +
-    ' da <strong>' + escapeHtml(systemNameFromKey(g, action.src)) + '</strong> a <strong>' + escapeHtml(systemNameFromKey(g, action.dst)) + '</strong>';
-  if (action.type === 'research') return 'l\'avvio della ricerca <strong>«' + escapeHtml(action.techName || '') + '»</strong>';
-  return action.type;
-}
+function councilActionDesc(action) { return ORION.chronicleText.councilActionDesc(ORION.game, action); }
 
 /* M14 Fase B3 (#79): picker di elevazione di una figura al seggio del Consiglio.
    Elevare RITIRA la figura dal servizio operativo (scelta con peso). */
@@ -2836,7 +2765,7 @@ function openCouncilElevatePicker(role) {
     b.addEventListener('click', function () {
       const r = C.elevate(g, role, b.dataset.kind, b.dataset.elev, b.dataset.colkey || null);
       if (!r.ok) { showToast(r.reason || 'Elevazione fallita'); return; }
-      pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>' + escapeHtml(r.figure.name) + '</strong> (' + escapeHtml(r.figure.originLabel) + ') si ritira nel <strong>' + escapeHtml(roleLabel) + '</strong>.', 'figure');
+      chronicleAction('cmd-council-elevate', { name: r.figure.name, originLabel: r.figure.originLabel, roleLabel: roleLabel });
       if (ORION.save && ORION.save.autosave) ORION.save.autosave(g);
       close(); renderLeftPanel();
     });
@@ -2879,9 +2808,7 @@ function openColonyFigurePicker(colKey, host, planet, colony) {
     b.addEventListener('click', function () {
       const r = CF.assignToColony(g, colony, colKey, b.dataset.colfig);
       if (!r.ok) { showToast(r.reason || 'Assegnazione fallita'); return; }
-      pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>' + escapeHtml((r.figure.rank || '') + ' ' + r.figure.name) +
-        '</strong> assume l\'incarico di <strong>' + escapeHtml(CF.roleLabel(r.figure)) + '</strong> su <strong>' +
-        escapeHtml(systemNameFromKey(g, colKey)) + '</strong>.', 'figure');
+      chronicleAction('cmd-figure-assign', { name: (r.figure.rank || '') + ' ' + r.figure.name, roleLabel: CF.roleLabel(r.figure), colKey: colKey });
       if (ORION.save && ORION.save.autosave) ORION.save.autosave(g);
       close(); renderPlanetColoniaTab(host, planet, colony);
     });
@@ -3237,9 +3164,10 @@ function doColonize(planet, fleet, loadPop) {
   const res = ORION.commands.colonize(g, planet, fleet, loadPop);
   if (!res.ok) { if (res.reason) showToast(res.reason); return; }
   const intra = res.intra, r = { path: res.path };
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Spedizione coloniale <strong>' + escapeHtml(fleet.name) +
-    '</strong> in viaggio verso <strong>' + escapeHtml(planet.name) + '</strong>' + bodyTagHtml(planet.systemId) +
-    (intra ? ' (rotta intra-sistema)' : ' (' + (r.path ? r.path.length - 1 : 1) + ' salti)') + '.', 'planet');
+  chronicleAction('cmd-colonize', {
+    fleetName: fleet.name, planetName: planet.name, sysId: planet.systemId,
+    intra: !!intra, jumps: r.path ? r.path.length - 1 : 1
+  });
   if (ORION.tutorial) {
     ORION.tutorial.fire('specialization');
     ORION.tutorial.fire('colonial-ship');
@@ -3249,7 +3177,7 @@ function doColonize(planet, fleet, loadPop) {
   {
     const nHit = res.cohesionHits;
     if (nHit > 0) {
-      pushChronicle(ORION.calendar.currentDS(g) + ' — Il consorzio locale di <strong>' + (g.galaxy.systems[planet.systemId] || {}).name + '</strong> reagisce: disposizione di ' + nHit + ' proprietari in calo.', 'civ');
+      chronicleAction('cmd-colonize-cohesion', { sysId: planet.systemId, hits: nHit });
     }
   }
   persistGame(g);
@@ -3769,16 +3697,7 @@ function crewShortLabel(id) {
    distinte per scansione rapida: Ι ciano (atomic, ricorrente),
    Κ verde (ciclo), Φ ambra (fase), Ω viola (eone raro).
    La lettera greca resta come fallback se ORION.icon non è caricato. */
-const DS_UNIT_MAP = { 'Ι': 'iota', 'Κ': 'kappa', 'Φ': 'phi', 'Ω': 'omega' };
-function dsUnit(letter) {
-  const iconName = DS_UNIT_MAP[letter];
-  if (!iconName || !(ORION && ORION.icon)) {
-    return '<span class="ds-unit" aria-hidden="true">' + letter + '</span>';
-  }
-  return '<span class="ds-unit ds-unit--' + iconName + '" title="' +
-    iconName.charAt(0).toUpperCase() + iconName.slice(1) +
-    '" aria-hidden="true">' + ORION.icon(iconName) + '</span>';
-}
+function dsUnit(letter) { return ORION.chronicleText.dsUnit(letter); }
 function iU() { return dsUnit('Ι'); }      /* Impulso */
 
 /* PR-J: helper per durate/rate in Impulsi (Ι). Avvolge numero + glifo
@@ -4446,9 +4365,9 @@ function renderPlanetEsplorazioneTab(host, planet, colony) {
       const res = ORION.fleet.setOrder(ORION.game, fleet, { type: 'return' });
       if (!res.ok) { showToast(res.reason || 'Richiamo rifiutato'); return; }
       if (res.dissolved) {
-        pushChronicle(ORION.calendar.currentDS(ORION.game) + ' — <strong>' + escapeHtml(name) + '</strong> smobilitata: scafo ed equipaggio di nuovo disponibili sulla colonia.', 'explore');
+        chronicleAction('cmd-fleet-dissolve', { fleetName: name });
       } else {
-        pushChronicle(ORION.calendar.currentDS(ORION.game) + ' — <strong>' + escapeHtml(name) + '</strong> in rientro alla base.', 'explore');
+        chronicleAction('cmd-fleet-return', { fleetName: name });
       }
       persistGame(ORION.game);
       updatePlanetUI();
@@ -4704,14 +4623,8 @@ function doLaunchExpedition(colony, targetSystemId, opts) {
   if (!so.ok) { ORION.fleet.dissolveFleet(g, fleet); showToast(so.reason || 'Ordine esplorazione rifiutato'); return; }
   /* Callsign d'esordio "Segugio N". */
   maybeAutoRenameFleet(g, fleet, order);
-  const sys = g.galaxy.systems[targetSystemId];
-  const acr = regionAcronymFor(targetSystemId);
-  const tag = acr ? ' <span class="name-tag">[' + acr + ']</span>' : '';
   const enr = ORION.expedition.enrichmentForXp((fleet.crew[0] && fleet.crew[0].xp) || 0);
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Spedizione partita verso <strong>' +
-    (sys ? sys.name : 'sistema ignoto') + '</strong>' + tag +
-    ' · equipaggio ' + enr.label +
-    ' · salto iperspaziale, durata stimata ' + (fleet.etaImpulsi || 0) + ' ' + iU() + '.', 'explore');
+  chronicleAction('cmd-expedition-launch', { sysId: targetSystemId, crewLabel: enr.label, eta: fleet.etaImpulsi || 0 });
   if (ORION.tutorial) ORION.tutorial.fire('expedition-launch');
   closeExpeditionPicker();
   persistGame(g);
@@ -4724,9 +4637,7 @@ function doLaunchExpedition(colony, targetSystemId, opts) {
    rotte attive (crea/cancella). La gestione d'impero vive nella vista
    "Mercato" (launcher sx).
    ===================================================================== */
-function tradeResLabel(k) {
-  return { met: 'metalli', en: 'energia', food: 'cibo', water: 'acqua', waste: 'rifiuti ♻' }[k] || k;
-}
+function tradeResLabel(k) { return ORION.chronicleText.tradeResLabel(k); }
 function tradeRouteStatusMeta(status) {
   if (status === 'interrupted-source') return { label: 'sorgente esaurita', cls: 'warn' };
   if (status === 'interrupted-route')  return { label: 'rotta ostile', cls: 'crit' };
@@ -5137,9 +5048,7 @@ function doCreateRoute(srcKey, dstKey, resource, mercId, rate) {
   const g = ORION.game;
   const r = ORION.trade.createRoute(g, srcKey, dstKey, resource, (rate != null ? rate : null), mercId);
   if (!r.ok) { showToast(r.reason || 'Rotta rifiutata'); return; }
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Nuova rotta commerciale: ' +
-    colonyNameFromKey(srcKey) + ' → ' + colonyNameFromKey(dstKey) +
-    ' · <strong>' + tradeResLabel(resource) + '</strong> ' + r.route.rate + '/' + iU() + '.', 'planet');
+  chronicleAction('cmd-trade-route', { src: srcKey, dst: dstKey, resource: resource, rate: r.route.rate });
   if (ORION.tutorial) ORION.tutorial.fire('trade-routes');
   closeRoutePicker();
   persistGame(g);
@@ -5214,9 +5123,9 @@ function renderDestinyView(stage) {
       if (track === prev) return;
       V.setFocus(g, track);
       if (track) {
-        pushChronicle('Il tuo popolo vede in te <strong>' + escapeHtml(V.TRACK_LABELS[track] || track) + '</strong>.', 'system');
+        chronicleAction('cmd-victory-focus', { track: track });
       } else if (prev) {
-        pushChronicle('Il tuo popolo ricalibra le proprie ambizioni.', 'system');
+        chronicleAction('cmd-victory-unfocus', {});
       }
       persistGame(g);
       renderDestinyView(stage);
@@ -6607,9 +6516,7 @@ function renderDispatchView(stage) {
       const sid = Number(b.dataset.hunt);
       const r = DP.hireHunter(g, sid);
       if (!r.ok) { showToast(r.reason || 'Non riuscito'); return; }
-      const sys = g.galaxy.systems[sid];
-      pushChronicle(ORION.calendar.format(g.timeImpulsi) + ' — Cacciatori Mekhari ingaggiati su <strong>' +
-        (sys ? sys.name : '—') + '</strong> (✦ ' + r.credits + ').', 'civ');
+      chronicleAction('cmd-mekhari-hunter', { sysId: sid, credits: r.credits });
       showToast('Cacciatori assoldati · ✦ ' + r.credits + ' · in azione tra ' + r.eta + ' Ι');
       persistGame(g); renderDispatchView(stage); updateGlobalResourceHud();
     });
@@ -6902,8 +6809,7 @@ function doSmuggle(resource, stage) {
   const localCur = (Tr && colCluster != null) ? Tr.currencyFor(g, colCluster) : null;
   const priceLocal = (localCur && localCur.value > 0) ? (r.costCredits / localCur.value) : r.costCredits;
   const priceLabel = localCur ? (priceLocal.toFixed(0) + ' ' + localCur.symbol + ' equivalenti') : (priceLocal.toFixed(0));
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Mercato grigio Mekhari: ' + MEKHARI_LOT + ' ' + tradeResLabel(resource) +
-    ' a ' + colonyNameFromKey(colKey) + ' (≈ ' + priceLabel + ' · −' + r.repCost.toFixed(1) + ' reputazione).', 'system');
+  chronicleAction('cmd-mekhari-smuggle', { lot: MEKHARI_LOT, resource: resource, colKey: colKey, priceLabel: priceLabel, repCost: r.repCost });
   if (ORION.tutorial) ORION.tutorial.fire('mekhari');
   showToast('Contrabbando: +' + MEKHARI_LOT + ' ' + tradeResLabel(resource));
   persistGame(g);
@@ -6918,8 +6824,7 @@ function doMekhariLocate(stage) {
   const r = MK.buyLocate(g, civId);
   if (!r.ok) { showToast(r.reason || 'Acquisto rifiutato'); return; }
   const civ = (g.civs || []).filter(function (c) { return c.id === civId; })[0];
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Intel Mekhari: localizzate le colonie di ' +
-    (civ ? civ.name : 'una civiltà') + ' (' + r.revealed + ' sistemi · −' + r.repCost.toFixed(1) + ' reputazione).', 'system');
+  chronicleAction('cmd-mekhari-locate', { civName: civ ? civ.name : null, revealed: r.revealed, repCost: r.repCost });
   if (ORION.tutorial) ORION.tutorial.fire('mekhari');
   showToast('Colonie localizzate' + (civ ? ' · ' + civ.name : ''));
   persistGame(g);
@@ -6934,8 +6839,7 @@ function doMekhariProfile(stage) {
   const r = MK.buyProfile(g, civId);
   if (!r.ok) { showToast(r.reason || 'Acquisto rifiutato'); return; }
   const civ = (g.civs || []).filter(function (c) { return c.id === civId; })[0];
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Intel Mekhari: profilo grigio su ' +
-    (civ ? civ.name : 'una civiltà') + ' (fonte non verificata · −' + r.repCost.toFixed(1) + ' reputazione).', 'system');
+  chronicleAction('cmd-mekhari-profile', { civName: civ ? civ.name : null, repCost: r.repCost });
   if (ORION.tutorial) ORION.tutorial.fire('mekhari');
   showToast('Profilo grigio acquisito' + (civ ? ' · ' + civ.name : ''));
   persistGame(g);
@@ -6948,8 +6852,7 @@ function doMekhariRumor(stage) {
   if (!MK) return;
   const r = MK.buyRumor(g);
   if (!r.ok) { showToast(r.reason || 'Acquisto rifiutato'); return; }
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Voci di galassia dai Mekhari: ' + r.added +
-    ' nuovi spunti (−' + r.repCost.toFixed(1) + ' reputazione).', 'system');
+  chronicleAction('cmd-mekhari-rumor', { added: r.added, repCost: r.repCost });
   if (ORION.tutorial) ORION.tutorial.fire('mekhari');
   showToast('Raccolte ' + r.added + ' voci di galassia');
   persistGame(g);
@@ -7348,11 +7251,7 @@ function renderFleetView(stage) {
    Elenca il pool idle (game.commanders) + quelli al comando di una flotta.
    La provenienza ("emerso su X") resta come etichetta narrativa. */
 /* Etichetta ruolo §12.4 di una figura (con fallback per save legacy). */
-function cmdRoleLabel(c) {
-  if (!c) return '—';
-  if (ORION.commander && ORION.commander.roleLabel) return ORION.commander.roleLabel(c);
-  return c.roleLabel || c.role || c.specializationLabel || c.specialization || '—';
-}
+function cmdRoleLabel(c) { return ORION.chronicleText.commanderRoleLabel(c); }
 function buildCommanderRoster(g) {
   if (!ORION.commander || !ORION.commander.allOf) return '';
   const all = ORION.commander.allOf(g);
@@ -7871,12 +7770,7 @@ function _flSysNm(g, id) {
   const s = (id != null && id >= 0 && g.galaxy.systems[id]) ? g.galaxy.systems[id] : null;
   return s ? s.name : '—';
 }
-function _flBodyNm(g, sysId, bodyKey) {
-  if (!bodyKey || sysId == null || sysId < 0) return null;
-  if (!ORION.system || !ORION.system.generate || !ORION.system.findBody) return null;
-  try { const ds = ORION.system.generate(g.galaxy, sysId); const b = ds && ORION.system.findBody(ds, bodyKey); return b ? b.name : null; }
-  catch (e) { return null; }
-}
+function _flBodyNm(g, sysId, bodyKey) { return ORION.chronicleText.bodyName(g, sysId, bodyKey); }
 /* Posizione: durante il viaggio mostra la LEG corrente "A → B (N Ι)"; da
    fermo "in Sistema [· Corpo]"; manovra intra "Sistema · → Corpo (N Ι)". */
 function fleetLocText(g, f) {
@@ -7942,9 +7836,7 @@ function handleSiegeTribute(battleId, stage) {
     if (r.reason === 'gone') { renderFleetView(stage); return; }
     showToast(r.reason); return;
   }
-  const extra = r.truceI ? ' Tregua di ' + r.truceI + ' ' + iU() + '.' : '';
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Tributo pagato: assedio revocato su ' +
-    colonyNameFromKey(r.colonyKey) + '.' + extra, 'system');
+  chronicleAction('cmd-siege-tribute', { colonyKey: r.colonyKey, truceI: r.truceI || 0 });
   persistGame(g);
   renderFleetView(stage);
 }
@@ -7969,10 +7861,7 @@ function _doEvacuate(colonyKey, stage) {
   const g = ORION.game;
   const r = ORION.warfare.evacuateColony(g, colonyKey);
   if (!r.ok) { showToast(r.reason || 'Evacuazione fallita'); return; }
-  const parts = ['met', 'en', 'food', 'water'].filter(function (k) { return (r.recovered || {})[k] > 0; })
-    .map(function (k) { return resGlyph(k) + ' ' + r.recovered[k]; });
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Colonia evacuata: ' +
-    (parts.length ? 'recuperati ' + parts.join(' · ') + ' alla capitale' : 'nessuna risorsa recuperata') + '.', 'system');
+  chronicleAction('cmd-colony-evacuate', { recovered: Object.assign({}, r.recovered || {}) });
   /* L'evacuazione può portare a 0 colonie → controlla la sconfitta. */
   persistGame(g);
   renderFleetView(stage);
@@ -8085,8 +7974,7 @@ function openRecallOverlay(stage) {
       const ord = (f.ownerColonyKey === S.destKey) ? { type: 'return' } : { type: 'move', toSysId: destSys };
       if (F.setOrder(g, f, ord).ok) n++;
     });
-    pushChronicle(ORION.calendar.currentDS(g) + ' — Richiamo flotte: <strong>' + n + '</strong> in rotta verso <strong>' +
-      escapeHtml(systemNameFromKey(g, S.destKey)) + '</strong>.', 'planet');
+    chronicleAction('cmd-fleet-recall', { count: n, destKey: S.destKey });
     persistGame(g);
     close();
   }
@@ -8162,7 +8050,7 @@ function showCrisisModal(crisisId) {
       const r = DP.resolveCrisis(g, crisisId, b.dataset.crisisChoice);
       if (!r.ok) { showToast(r.reason || 'Non riuscito'); return; }
       (r.events || []).forEach(function (ev) { chronicleEvent(ev); if (DP.recordMemoria) DP.recordMemoria(g, ev); });
-      pushChronicle(ORION.calendar.format(g.timeImpulsi) + ' — Crisi <strong>' + escapeHtml(c.title) + '</strong>: scelto "' + escapeHtml(r.label) + '".', 'civ');
+      chronicleAction('cmd-crisis-choice', { title: c.title, label: r.label });
       persistGame(g); close();
       renderLeftPanel();
       if (ORION._currentView === 'dispatch') { const st = document.querySelector('[data-view-stage]'); if (st) renderDispatchView(st); }
@@ -9412,9 +9300,7 @@ function openWasteDealPicker(civ, civStage) {
   });
   const r = T.openWasteDeal(g, civ.id, best);
   if (!r.ok) { showToast(r.reason); return; }
-  const modLbl = r.deal.mode === 'sell' ? 'acquisto' : 'smaltimento a pagamento';
-  pushChronicle(ORION.calendar.currentDS(g) + ' — Contratto rifiuti con <strong>' + escapeHtml(civ.name) +
-    '</strong> (' + modLbl + ') da <strong>' + escapeHtml(systemNameFromKey(g, best)) + '</strong>.', 'civ');
+  chronicleAction('cmd-waste-deal', { civName: civ.name, mode: r.deal.mode, colKey: best });
   persistGame(g);
   if (civStage) renderCivView(civStage);
 }
@@ -9500,8 +9386,7 @@ function openAgreementPicker(civ, civStage) {
       if (doBtn.disabled) return;
       const r = AG.propose(g, civ.id, colonyKey, giveRes, getRes, flow);
       if (!r.ok) { showToast(r.reason || 'Proposta rifiutata'); return; }
-      pushChronicle(ORION.calendar.currentDS(g) + ' — Accordo commerciale con <strong>' + escapeHtml(civ.name) + '</strong>: ' +
-        flow + ' ' + tradeResLabel(giveRes) + '/' + iU() + ' ↔ ' + (Math.round(flow * r.agreement.ratio * 10) / 10) + ' ' + tradeResLabel(getRes) + '/' + iU() + '.', 'explore');
+      chronicleAction('cmd-trade-agreement', { civName: civ.name, flow: flow, giveRes: giveRes, getRes: getRes, ratio: r.agreement.ratio });
       if (ORION.tutorial) ORION.tutorial.fire('trade-ai');
       showToast('Accordo stipulato');
       persistGame(g);
@@ -9647,13 +9532,7 @@ function ensureFleetOverlayHost(cls) {
   return host;
 }
 
-function systemNameFromKey(g, key) {
-  const parts = (key || '').split(':');
-  if (parts.length < 2) return '—';
-  const sid = Number(parts[0]);
-  const sys = g.galaxy && g.galaxy.systems && g.galaxy.systems[sid];
-  return sys ? sys.name : ('Sistema ' + sid);
-}
+function systemNameFromKey(g, key) { return ORION.chronicleText.systemNameFromKey(g, key); }
 
 /* Nome del corpo celeste su cui si trova la flotta (#88 follow-up): la
    posizione precisa oltre al sistema. Ritorna null se la flotta è in orbita
@@ -9854,7 +9733,7 @@ function openFleetManageInFlight() {
         const r = ORION.fleet.setOrder(g, f, { type: 'move', toSysId: sysId });
         if (r.ok) { maybeAutoRenameFleet(g, f, { type: 'move', toSysId: sysId }); ok++; } else fail++;
       });
-      if (ok) pushChronicle(ORION.calendar.currentDS(g) + ' — ' + ok + ' flotta/e convogliata/e verso <strong>' + escapeHtml(sysName(sysId)) + '</strong>.', 'explore');
+      if (ok) chronicleAction('cmd-fleet-convoy', { count: ok, sysName: sysName(sysId) });
       if (fail) showToast(fail + ' flotta/e non convogliabile/i (rotta o equipaggio).');
       M.selected = {};
       persistGame(g); render();
@@ -11382,10 +11261,7 @@ function openFleetDetail(fleetId, opts) {
     if (ordReverse) ordReverse.addEventListener('click', function () {
       const r = ORION.fleet.reverseLeg(g, fleet);
       if (!r.ok) { showToast(r.reason || 'Inversione rifiutata'); return; }
-      const backName = (g.galaxy.systems[r.to] || {}).name || ('Sistema ' + r.to);
-      pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>' + escapeHtml(fleet.name) +
-        '</strong> inverte rotta verso <strong>' + escapeHtml(backName) + '</strong> (' + r.etaImpulsi + ' ' + iU() + ').',
-        'explore');
+      chronicleAction('cmd-fleet-reverse', { fleetName: fleet.name, to: r.to, eta: r.etaImpulsi });
       persistGame(g);
       render();
     });
@@ -11454,15 +11330,14 @@ function openFleetDetail(fleetId, opts) {
       b.addEventListener('click', function () {
         const r = ORION.commander.assignToFleet(g, fleet, b.dataset.offAssign);
         if (!r.ok) { showToast(r.reason || 'Assegnazione fallita'); return; }
-        pushChronicle(ORION.calendar.currentDS(g) + ' — <strong>★ ' + escapeHtml(r.commander.rank + ' ' + r.commander.name) +
-          '</strong> assume un ruolo su <strong>' + escapeHtml(fleet.name) + '</strong>.', 'figure');
+        chronicleAction('cmd-officer-assign', { rank: r.commander.rank, name: r.commander.name, fleetName: fleet.name });
         persistGame(g); render();
       });
     });
     host.querySelectorAll('[data-off-release]').forEach(function (b) {
       b.addEventListener('click', function () {
         ORION.commander.releaseFromFleet(g, fleet, b.dataset.offRelease);
-        pushChronicle(ORION.calendar.currentDS(g) + ' — Ufficiale sollevato dal comando di <strong>' + escapeHtml(fleet.name) + '</strong>.', 'figure');
+        chronicleAction('cmd-officer-release', { fleetName: fleet.name });
         persistGame(g); render();
       });
     });
@@ -11841,17 +11716,14 @@ function bodyKindGen(planet) { return bodyIsMoon(planet) ? 'della luna' : 'del p
 function bodyKindDem(planet) { return bodyIsMoon(planet) ? 'questa luna' : 'questo pianeta'; }
 
 function resLabel(k) { return { met: 'Metalli', en: 'Energia', food: 'Cibo', water: 'Acqua' }[k] || k; }
-function resGlyph(k) { return { met: '⛭', en: '⚡', food: '❖', water: '≈' }[k] || '·'; }
+function resGlyph(k) { return ORION.chronicleText.resGlyph(k); }
 /* Versione HTML con colore tematico per risorsa — usata in tutti i punti
    UI dove il glifo accompagna un valore (costi struttura/scafo/equipaggio,
    produzione, potenziali). Risolve l'incoerenza per cui ⛭ nello HUD top
    è ciano-accentuato mentre nei costi era plain text. Coerente col tema
    NASA/Visions (decisione #8): metalli=acciaio, energia=oro, cibo=verde,
    acqua=azzurro. */
-function resIcon(k) {
-  const g = resGlyph(k);
-  return '<span class="res-icon res-icon--' + k + '" aria-hidden="true">' + g + '</span>';
-}
+function resIcon(k) { return ORION.chronicleText.resIcon(k); }
 
 /* Colore del pallino di un corpo per le chip della sidebar. */
 function bodyDotColor(b) {
@@ -12348,6 +12220,38 @@ function showEventOverlay(events) {
     'crisis-lapsed': 'Crisi ignorata',
     'icg-threshold': 'Stabilità: ICG ha cambiato fascia',
     'rep-threshold': 'Reputazione: nuova fascia raggiunta',
+    /* D2c: azioni del giocatore registrate in cronaca (mai in auto-pausa). */
+    'game-start': 'Galassia generata',
+    'cmd-capital-declare': 'Capitale dichiarata',
+    'cmd-figure-release': 'Figura sollevata dall\'incarico',
+    'cmd-council-elevate': 'Figura elevata al Consiglio',
+    'cmd-figure-assign': 'Figura assegnata a una colonia',
+    'cmd-colonize': 'Spedizione coloniale partita',
+    'cmd-colonize-cohesion': 'Colonizzazione: reazione del consorzio locale',
+    'cmd-fleet-dissolve': 'Flotta smobilitata',
+    'cmd-fleet-return': 'Flotta in rientro',
+    'cmd-expedition-launch': 'Spedizione partita',
+    'cmd-trade-route': 'Rotta commerciale aperta',
+    'cmd-victory-focus': 'Focus di vittoria dichiarato',
+    'cmd-victory-unfocus': 'Focus di vittoria ritirato',
+    'cmd-mekhari-hunter': 'Cacciatori Mekhari ingaggiati',
+    'cmd-mekhari-smuggle': 'Mercato grigio Mekhari',
+    'cmd-mekhari-locate': 'Intel Mekhari: colonie localizzate',
+    'cmd-mekhari-profile': 'Intel Mekhari: profilo grigio',
+    'cmd-mekhari-rumor': 'Voci di galassia dai Mekhari',
+    'cmd-siege-tribute': 'Tributo d\'assedio pagato',
+    'cmd-colony-evacuate': 'Colonia evacuata',
+    'cmd-fleet-recall': 'Richiamo flotte',
+    'cmd-crisis-choice': 'Crisi: scelta effettuata',
+    'cmd-waste-deal': 'Contratto rifiuti stipulato',
+    'cmd-trade-agreement': 'Accordo commerciale stipulato',
+    'cmd-fleet-convoy': 'Flotte convogliate',
+    'cmd-fleet-reverse': 'Flotta: inversione di rotta',
+    'cmd-officer-assign': 'Ufficiale assegnato a una flotta',
+    'cmd-officer-release': 'Ufficiale sollevato dal comando',
+    'cmd-fleet-garrison': 'Schieramento difensivo',
+    'cmd-fleet-recon': 'Ricognizione avviata',
+    'cmd-fleet-attack': 'Ordine d\'attacco',
     'anomaly-relic-found': 'Reliquia antica esplorata',
     'anomaly-depleted': 'Giacimento quasi esausto',
     'fsp-contact': 'Fenomeno di Spazio Profondo rilevato',
@@ -12516,869 +12420,39 @@ function chronicleEvent(ev) {
      gli eventi che richiedono attenzione. I dettagli operativi vivono
      nei pannelli dedicati (colonia, flotta, rotte). */
   if (isChronicleNoise(ev)) return;
-  /* Kind "silenziosi" (es. completamenti smantellamento/downgrade avviati
-     dal giocatore): l'entry compare nel log ma non fa pulsare la linguetta.
-     Flag transitorio consumato da pushChronicle e resettato a fine evento. */
-  ORION._chronicleSilentNext = isChronicleSilent(ev);
-  /* Target cliccabile (decisione 2026-06-21): le voci di cronaca portano
-     l'utente alla vista rilevante al click. Flag transitorio letto da
-     pushChronicle e resettato a fine evento. */
-  ORION._chronicleTargetNext = computeChronicleTarget(ev);
-  try { return _chronicleEventBody(ev); }
-  finally {
-    ORION._chronicleSilentNext = false;
-    ORION._chronicleTargetNext = null;
+  /* D2c: la voce si salva come dati (kind + data + snap); il testo lo
+     genera ORION.chronicleText a schermo. Qui una prima render "live"
+     congela le letture di stato mutabile (snap), decide mod/categoria e
+     restituisce gli effetti dichiarati (tutorial, mappa, …). */
+  const CT = ORION.chronicleText;
+  const entry = CT.capture(ev);
+  const r = CT.render(entry, ORION.game, { live: true, src: ev });
+  if (r) {
+    entry.mod = r.mod;
+    entry.cat = chronicleCategoryFromMod(r.mod);
+    /* Target cliccabile (decisione 2026-06-21): le voci di cronaca portano
+       l'utente alla vista rilevante al click. */
+    const target = computeChronicleTarget(ev);
+    if (target) entry.target = target;
+    /* Kind "silenziosi": l'entry compare nel log ma non fa pulsare la linguetta. */
+    pushChronicle(entry, { silent: isChronicleSilent(ev) });
   }
+  if (r) runChronicleFx(r.fx, ev);
 }
-function _chronicleEventBody(ev) {
-  const ds = ORION.calendar.format(ev.impulso);
-  const pname = (ev.planet && ev.planet.name) || '—';
-  // Decisione #26: aggiungiamo il tag di appartenenza accanto al nome
-  // del pianeta nelle voci di cronaca, così "Zaffiro" diventa subito
-  // riconducibile a "Vega II nella regione VLV".
-  const sysId = (ev.colony && typeof ev.colony.systemId === 'number') ? ev.colony.systemId
-              : (ev.planet && typeof ev.planet.systemId === 'number') ? ev.planet.systemId
-              : -1;
-  const ptag = sysId >= 0 ? bodyTagHtml(sysId) : '';
-  if (ev.kind === 'build-done') {
-    pushChronicle(ds + ' — <strong>' + ev.structName + '</strong> operativa su ' + pname + ptag + '.', 'planet');
-  } else if (ev.kind === 'demolish-done') {
-    const refundPct = Math.round((ev.refundRate || 0) * 100);
-    pushChronicle(ds + ' — <strong>' + ev.structName + '</strong> smantellata su ' + pname + ptag + ' (rimborso ' + refundPct + '%, morale −0,10 per 30 Ι).', 'planet');
-  } else if (ev.kind === 'downgrade-done') {
-    const refundPct = Math.round((ev.refundRate || 0) * 100);
-    pushChronicle(ds + ' — <strong>' + ev.structName + '</strong> ridotta a livello ' + ev.toLevel + ' su ' + pname + ptag + ' (rimborso ' + refundPct + '% dello step lvl ' + ev.fromLevel + ', morale −0,10 per 30 Ι).', 'planet');
-  } else if (ev.kind === 'colony-done') {
-    /* Decisione #66 estensione: se la nave coloniale ha trasportato coloni,
-       la colonia nasce con N livelli iniziali invece di 1. */
-    const seed = ev.seedLevels || 1;
-    const seedTxt = seed > 1 ? ' con <strong>' + seed + ' livelli</strong> di pionieri sbarcati' : '';
-    pushChronicle(ds + ' — Nuova colonia attiva su <strong>' + pname + '</strong>' + ptag + seedTxt + '.', 'planet');
-  } else if (ev.kind === 'scan-done') {
-    const n = (ev.planet && ev.planet.advanced) ? ev.planet.advanced.length : 0;
-    pushChronicle(ds + ' — Osservatorio di ' + pname + ptag + ': scansione completata, ' + n + ' risorse avanzate rivelate.', 'explore');
-  } else if (ev.kind === 'scarcity') {
-    const RES = { met: 'metalli', en: 'energia', food: 'cibo', water: 'acqua' };
-    const sev = ev.sev === 'crit' ? 'critica' : 'in allerta';
-    pushChronicle(ds + ' — ' + pname + ptag + ': carenza ' + sev + ' di <strong>' + RES[ev.res] + '</strong>.', 'system');
-    /* M06.6: tutorial — prima volta che vediamo una carenza (low o crit). */
-    if (ORION.tutorial) ORION.tutorial.fire('scarcity');
-  } else if (ev.kind === 'scarcity-recover') {
-    const RES = { met: 'metalli', en: 'energia', food: 'cibo', water: 'acqua' };
-    pushChronicle(ds + ' — ' + pname + ptag + ': situazione <strong>' + RES[ev.res] + '</strong> rientrata.', 'system');
-  } else if (ev.kind === 'waste') {
-    /* Decisione #48 (Fase 0): saturazione rifiuti. */
-    const sev = ev.sev === 'critico' ? 'critica (produzione in deperimento)' : 'satura';
-    pushChronicle(ds + ' — ' + pname + ptag + ': gestione rifiuti <strong>' + sev + '</strong>.', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('waste');
-  } else if (ev.kind === 'waste-recover') {
-    pushChronicle(ds + ' — ' + pname + ptag + ': saturazione rifiuti <strong>rientrata</strong>.', 'system');
-  } else if (ev.kind === 'pop-loss') {
-    pushChronicle(ds + ' — ' + pname + ptag + ': la popolazione cala per la carestia prolungata.', 'system');
-  } else if (ev.kind === 'pop-crowd') {
-    const crowdPct = Math.round((ev.crowd || 0) * 100);
-    const mul = (ev.penalty != null) ? ev.penalty.toFixed(2) : '—';
-    pushChronicle(ds + ' — ' + pname + ptag + ': <strong>sovraffollamento</strong> (' + crowdPct +
-      '% del cap abitativo, morale ×' + mul + '). Espandi il Centro Abitativo per riprendere la crescita.', 'system');
-  } else if (ev.kind === 'pop-crowd-recover') {
-    pushChronicle(ds + ' — ' + pname + ptag + ': sovraffollamento <strong>rientrato</strong>.', 'system');
-  } else if (ev.kind === 'victory') {
-    const label = (ORION.victory && ORION.victory.TRACK_LABELS[ev.track]) || ev.track;
-    pushChronicle(ds + ' — <strong>Pista chiusa</strong>: ' + label + '.', 'explore');
-  } else if (ev.kind === 'settle-stage') {
-    /* M06.5 (decisione #27): voci scriptate della fase Insediamento. */
-    const stage = ev.stage;
-    let txt;
-    if (stage === 'landing')       txt = 'Atterraggio dei moduli avanguardia su <strong>' + pname + '</strong>.';
-    else if (stage === 'founding') txt = 'Fondazione di <strong>' + pname + '</strong>.';
-    else /* civic */               txt = 'Primi insediamenti civili su <strong>' + pname + '</strong>.';
-    pushChronicle(ds + ' — ' + txt, 'planet');
-  } else if (ev.kind === 'settle-done') {
-    pushChronicle(ds + ' — Insediamento completato — la colonia di <strong>' + pname + '</strong> è operativa.', 'planet');
-  } else if (ev.kind === 'ship-built') {
-    /* M08 Fase A: nome della classe dalla classe vera. */
-    const sk = ev.shipKind || 'explorer';
-    const scls = (ORION.fleet && ORION.fleet.getClass(sk)) || { name: 'scafo esploratore' };
-    pushChronicle(ds + ' — Nuova <strong>' + scls.name + '</strong> pronta al varo su ' + pname + ptag + '.', 'planet');
-  } else if (ev.kind === 'station-ship-built') {
-    /* M16: scafo leggero/medio assemblato al cantiere di una stazione. */
-    const sk = ev.shipKind || 'caccia';
-    const scls = (ORION.fleet && ORION.fleet.getClass(sk)) || { name: 'scafo' };
-    const sName = (ev.systemId != null && ORION.game.galaxy.systems[ev.systemId])
-      ? ORION.game.galaxy.systems[ev.systemId].name : '—';
-    pushChronicle(ds + ' — Nuovo <strong>' + escapeHtml(scls.name) + '</strong> assemblato alla stazione <strong>' +
-      escapeHtml(ev.name || 'orbitale') + '</strong> in ' + escapeHtml(sName) +
-      (ev.systemId != null ? systemTagHtml(ev.systemId) : '') + '.', 'fleet');
-  } else if (ev.kind === 'capital-built') {
-    /* M15: varo di una nave capitale — evento notevole (auto-pausa ON). */
-    const sk = ev.shipKind || 'incrociatore';
-    const scls = (ORION.fleet && ORION.fleet.getClass(sk)) || { name: 'nave capitale' };
-    const isAdm = sk === 'ammiraglia';
-    pushChronicle(ds + ' — ' + (isAdm ? '★ ' : '') + 'La <strong>' + escapeHtml(scls.name) + '</strong> esce dai bacini di ' + pname + ptag + (isAdm ? ' — la nave ammiraglia della civiltà.' : '.'), 'planet');
-    if (ORION.tutorial) ORION.tutorial.fire('capital-ships');
-  } else if (ev.kind === 'station-built' || ev.kind === 'station-upgraded' ||
-             ev.kind === 'station-attacked' || ev.kind === 'station-destroyed' ||
-             ev.kind === 'station-isolated' || ev.kind === 'station-resupplied' ||
-             ev.kind === 'station-captured' || ev.kind === 'station-retaken') {
-    const sName = (ev.systemId != null && ORION.game.galaxy.systems[ev.systemId])
-      ? ORION.game.galaxy.systems[ev.systemId].name : '—';
-    const where = '<strong>' + escapeHtml(ev.name || 'Stazione') + '</strong> in ' + escapeHtml(sName) + (ev.systemId != null ? systemTagHtml(ev.systemId) : '');
-    if (ev.kind === 'station-captured') {
-      pushChronicle(ds + ' — ' + where + ' è stata <strong>catturata</strong> da <strong>' + escapeHtml(ev.civName || 'una civiltà') + '</strong>: ora è un presidio nemico. Riconquistala con un attacco.', 'system');
-      if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-    } else if (ev.kind === 'station-retaken') {
-      pushChronicle(ds + ' — ' + where + ' <strong>riconquistata</strong>: torna sotto il tuo controllo (danneggiata).', 'fleet');
-      if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-    } else if (ev.kind === 'station-built') {
-      pushChronicle(ds + ' — ' + where + ' è operativa: rifornisce le flotte e fortifica il sistema.', 'fleet');
-      if (ORION.tutorial) ORION.tutorial.fire('stations');
-    } else if (ev.kind === 'station-upgraded') {
-      pushChronicle(ds + ' — ' + where + ' potenziata a <strong>livello ' + (ev.level || '?') + '</strong>.', 'fleet');
-    } else if (ev.kind === 'station-attacked') {
-      const enemy = ev.enemyKind === 'ai' ? 'una forza ostile' : 'i predoni';
-      pushChronicle(ds + ' — ' + where + (ev.won ? ' respinge ' + enemy + '.' : ' è sotto attacco da ' + enemy + '!'), 'system');
-    } else if (ev.kind === 'station-destroyed') {
-      pushChronicle(ds + ' — ' + where + ' è stata <strong>distrutta</strong>. Si potrà ricostruire.', 'system');
-    } else if (ev.kind === 'station-isolated') {
-      pushChronicle(ds + ' — ' + where + ' è <strong>isolata</strong>: serbatoio a secco, funzioni ridotte. Riavvicina una colonia o rifornisci.', 'system');
-    } else {
-      pushChronicle(ds + ' — ' + where + ' di nuovo rifornita.', 'fleet');
-    }
-  } else if (ev.kind === 'crew-formed') {
-    pushChronicle(ds + ' — Nuovo <strong>equipaggio esploratore</strong> brevettato dall\'Accademia di ' + pname + ptag + '.', 'planet');
-  } else if (ev.kind === 'mercantile-built') {
-    /* M12 Fase A1: mercantile varato dall'Hangar. */
-    const t = (ORION.trade && ORION.trade.getTier(ev.tier)) || { name: 'mercantile' };
-    pushChronicle(ds + ' — Nuovo <strong>' + escapeHtml(t.name) + '</strong> pronto al varo su ' + pname + ptag + '.', 'planet');
-    if (ORION.tutorial) ORION.tutorial.fire('mercantili');
-  } else if (ev.kind === 'mercantile-promoted') {
-    pushChronicle(ds + ' — Un mercantile del consorzio sale al rango <strong>' + escapeHtml(ev.rank) + '</strong> dopo le rotte percorse.', 'planet');
-  } else if (ev.kind === 'trade-route-interrupted') {
-    const why = ev.reason === 'interrupted-route' ? 'rotta ostile' : 'sorgente esaurita';
-    pushChronicle(ds + ' — Rotta ' + colonyNameFromKey(ev.src) + ' → ' + colonyNameFromKey(ev.dst) + ' <strong>interrotta</strong> (' + why + ').', 'system');
-  } else if (ev.kind === 'trade-route-resumed') {
-    pushChronicle(ds + ' — Rotta ' + colonyNameFromKey(ev.src) + ' → ' + colonyNameFromKey(ev.dst) + ' di nuovo <strong>operativa</strong>.', 'system');
-  } else if (ev.kind === 'trade-route-closed') {
-    pushChronicle(ds + ' — Rotta commerciale chiusa.', 'system');
-  } else if (ev.kind === 'waste-deal-closed') {
-    pushChronicle(ds + ' — Contratto di export rifiuti chiuso.', 'system');
-  } else if (ev.kind === 'trade-raid') {
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    const where = sys ? (' presso <strong>' + escapeHtml(sys.name) + '</strong>') : '';
-    pushChronicle(ds + ' — <strong>Razzia pirata</strong> sulla rotta ' + colonyNameFromKey(ev.src) + ' → ' + colonyNameFromKey(ev.dst) +
-      where + ': persi ' + resIcon(ev.resource) + Math.round(ev.lost) + ' · usura mercantile +' + (ev.wear | 0) + '%.', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('trade-raids');
-  } else if (ev.kind === 'trade-mercantile-lost') {
-    pushChronicle(ds + ' — Mercantile <strong>ritirato</strong> (usura 100%) sulla rotta da ' + colonyNameFromKey(ev.src) + ': rotta chiusa.', 'system');
-  } else if (ev.kind === 'agreement-suspended' || ev.kind === 'agreement-resumed' || ev.kind === 'agreement-ended') {
-    const civ = (ORION.game.civs || []).filter(function (c) { return c.id === ev.civId; })[0];
-    const cname = civ ? civ.name : 'una civiltà';
-    const verb = ev.kind === 'agreement-suspended' ? 'sospeso' : (ev.kind === 'agreement-resumed' ? 'ripreso' : 'concluso');
-    pushChronicle(ds + ' — Accordo commerciale con <strong>' + escapeHtml(cname) + '</strong> ' + verb + '.', 'explore');
-  } else if (ev.kind === 'commander-promoted') {
-    /* Decisione #43: la promozione di una figura Comandante è il
-       "punto di nascita" dei soggetti militari nominati (gancio M14). */
-    const c = ev.commander;
-    const raceTxt = c.raceLabel ? (' · <em>' + escapeHtml(c.raceLabel) + '</em>') : '';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(c.rank) + ' ' + escapeHtml(c.name) + '</strong> emerge dall\'equipaggio leggendario su ' + pname + ptag + ' · ruolo <em>' + escapeHtml(cmdRoleLabel(c)) + '</em> · tratto <em>' + escapeHtml(c.traitLabel) + '</em>' + raceTxt + '.', 'figure');
-    if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('commander-promoted');
-  } else if (ev.kind === 'commander-ranked') {
-    /* M14 (#75): la figura sale di rango servendo in battaglia. */
-    const c = ev.commander;
-    pushChronicle(ds + ' — <strong>' + escapeHtml(c.name) + '</strong> promosso al rango di <strong>' + escapeHtml(ev.rank) + '</strong> (' + escapeHtml(cmdRoleLabel(c)) + ').', 'figure');
-  } else if (ev.kind === 'colony-figure-emerged') {
-    /* M14 Fase B1 (#77): una colonia matura genera una figura amministrativa. */
-    const f = ev.figure;
-    const roleL = ORION.colonyFigure ? ORION.colonyFigure.roleLabel(f) : (f.roleLabel || f.role);
-    const cn = systemNameFromKey(ORION.game, ev.colonyKey);
-    pushChronicle(ds + ' — <strong>' + escapeHtml(f.name) + '</strong> emerge come <strong>' + escapeHtml(roleL) + '</strong> dall\'amministrazione matura di <strong>' + escapeHtml(cn) + '</strong> · tratto <em>' + escapeHtml(f.traitLabel || '') + '</em>.', 'figure');
-    if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('colony-figure');
-  } else if (ev.kind === 'colony-figure-ranked') {
-    const f = ev.figure;
-    pushChronicle(ds + ' — <strong>' + escapeHtml(f.name) + '</strong> sale al rango di <strong>' + escapeHtml(ev.rank) + '</strong>.', 'figure');
-  } else if (ev.kind === 'gov-asset-started') {
-    pushChronicle(ds + ' — <strong>Governatore di sector di ' + pname + ptag + '</strong>: avviato uno scafo esploratore di scorta.', 'figure');
-  } else if (ev.kind === 'council-advice') {
-    /* M14 Fase B2 (#78): suggerimento del Consiglio della Civiltà §9.4. */
-    pushChronicle(ds + ' — ' + councilAdviceHtml(ev), 'council');
-    if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('council');
-  } else if (ev.kind === 'council-proposal') {
-    /* Propositivo: il consigliere ha preparato un'azione, decide il giocatore. */
-    pushChronicle(ds + ' — <strong>' + escapeHtml(councilWho(ev.role)) + '</strong> ha preparato ' + councilActionDesc(ev.action) + ': decidi nel <strong>Consiglio</strong> (Plancia d\'Impero).', 'council');
-    if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('council');
-  } else if (ev.kind === 'council-acted') {
-    /* Autonomo: il consigliere ha agito da solo entro i suoi limiti. */
-    pushChronicle(ds + ' — <strong>' + escapeHtml(councilWho(ev.role)) + '</strong> (autonomo) ha messo in atto ' + councilActionDesc(ev.action) + '.', 'council');
-  } else if (ev.kind === 'council-constituted') {
-    /* M14 Fase B3 (#79): il Consiglio si costituisce quando la civiltà cresce. */
-    pushChronicle(ds + ' — Il <strong>Consiglio della Civiltà</strong> si è costituito: tre consiglieri d\'Impero affiancano la tua guida (Plancia d\'Impero).', 'council');
-    if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('council');
-  } else if (ev.kind === 'luminary-emerged') {
-    pushChronicle(ds + ' — Un <strong>Luminare</strong>, <strong>' + escapeHtml(ev.figure.name) + '</strong>, emerge dai progressi della ricerca: elevabile al Consiglio Scientifico.', 'figure');
-  } else if (ev.kind === 'council-succession') {
-    const rl = (ORION.council && ORION.council.ROLES[ev.role]) ? ORION.council.ROLES[ev.role].label : 'Consigliere';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.toName) + '</strong> subentra a <strong>' + escapeHtml(ev.fromFigure) + '</strong> come <strong>' + escapeHtml(rl) + '</strong>.', 'council');
-  } else if (ev.kind === 'figure-retired') {
-    const where = ev.scope === 'colony' ? 'amministrativo' : 'di flotta';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.name) + '</strong> (' + escapeHtml(ev.roleLabel || where) + ') si congeda dopo un lungo servizio.', 'figure');
-  } else if (ev.kind === 'figure-retired-honored') {
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.name) + '</strong> (' + escapeHtml(ev.roleLabel || '') + ') si congeda al culmine della carriera: <strong>+2 reputazione</strong>.', 'figure');
-  } else if (ev.kind === 'figure-lost') {
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.name) + '</strong> (' + escapeHtml(ev.roleLabel || '') + ') è <strong>perso/a in servizio</strong> con la caduta della colonia: <strong>−3 reputazione</strong>.', 'figure');
-  } else if (ev.kind === 'expedition-arrived') {
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const tag = ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — Salto iperspaziale completato: sistema <strong>' + (sys ? sys.name : '—') + '</strong>' + tag + ' esplorato.', 'explore');
-    /* Forza un re-render della mappa galassia (il sistema target è ora EXPLORED) */
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'expedition-incident') {
-    const inc = ev.incident || {};
-    let txt;
-    if (inc.kind === 'delay')         txt = 'Incidente in rotta: ritardo (+' + inc.amount + ' Ι).';
-    else if (inc.kind === 'wear')     txt = 'Incidente in rotta: avaria propulsori (+' + inc.amount + '% usura).';
-    else if (inc.kind === 'critical') txt = 'Avaria critica: scafo compromesso, equipaggio in fuga su scialuppa di salvataggio.';
-    else if (inc.kind === 'discovery')txt = 'Scoperta fortuita lungo la rotta iperspaziale.';
-    else txt = 'Incidente in rotta.';
-    pushChronicle(ds + ' — ' + txt, 'system');
-  } else if (ev.kind === 'expedition-ship-lost') {
-    pushChronicle(ds + ' — <strong>Scafo ritirato dal servizio</strong> (usura 100%): rotta di rientro su nave di soccorso.', 'system');
-  } else if (ev.kind === 'expedition-return') {
-    const exp = ev.expedition;
-    const sys = exp && ORION.game.galaxy.systems[exp.targetSystemId];
-    const tag = exp ? systemTagHtml(exp.targetSystemId) : '';
-    pushChronicle(ds + ' — Spedizione rientrata da <strong>' + (sys ? sys.name : '—') + '</strong>' + tag +
-      (ev.shipLost ? ' · scafo perso' : ' · equipaggio promosso (+1 xp)') + '.', 'explore');
-  } else if (ev.kind === 'expedition-discovery') {
-    pushChronicle(ds + ' — <strong>Scoperta fortuita</strong>: l\'equipaggio porta in patria osservazioni inattese.', 'explore');
-  } else if (ev.kind === 'expedition-dock-overflow') {
-    pushChronicle(ds + ' — Porto saturo su ' + pname + ptag + ' (' + (ev.bound || '?') + '/' + (ev.docks || '?') + '): la nave rientrata resta in <strong>orbita parcheggio</strong> in attesa di un attracco libero.', 'planet');
-  } else if (ev.kind === 'fleet-launched') {
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — Salto iperspaziale: <strong>' + escapeHtml(fname) + '</strong> in rotta verso <strong>' +
-      (sys ? sys.name : '—') + '</strong>' + stag + '.', 'explore');
-  } else if (ev.kind === 'fleet-leg-hop') {
-    /* Cronaca silenziata su ogni leg per evitare spam: il "fine rotta"
-       e l'arrivo bastano. (Lasciamo l'evento perché potrebbe servire
-       all'auto-pausa o all'UI in futuro.) */
-  } else if (ev.kind === 'fleet-arrived') {
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(fname) + '</strong> in orbita di <strong>' +
-      (sys ? sys.name : '—') + '</strong>' + stag + '.', 'explore');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'garrison-threat-detected') {
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — ⚠ <strong>Minaccia rilevata</strong> presso <strong>' +
-      escapeHtml(fname) + '</strong> in difesa di ' + (sys ? sys.name : '—') + stag + '.', 'system');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'fleet-route-complete') {
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — Rotta completata da <strong>' + escapeHtml(fname) + '</strong> presso <strong>' +
-      (sys ? sys.name : '—') + '</strong>' + stag + '.', 'explore');
-  } else if (ev.kind === 'fleet-discovery') {
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(fname) + '</strong>: sistema <strong>' +
-      (sys ? sys.name : '—') + '</strong>' + stag + ' esplorato.', 'explore');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'fleet-colonize-orbit') {
-    /* Decisione #66: la coloniale è arrivata e orbita per il setup
-       atterraggio. Voce informativa, niente auto-pausa di default. */
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(fname) + '</strong> in orbita di scout presso <strong>' +
-      (sys ? sys.name : '—') + '</strong>' + stag + ' — preparazione atterraggio.', 'planet');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'fleet-colonize-foundation') {
-    /* Decisione #66: foundation phase iniziata, la colonia è formalmente
-       "in arrivo" (colony.colonizing). */
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    pushChronicle(ds + ' — <strong>' + escapeHtml(fname) + '</strong>: primo avamposto fondato su <strong>' +
-      (sys ? sys.name : '—') + '</strong>. Fondazione in corso.', 'planet');
-  } else if (ev.kind === 'fleet-colonize-failed') {
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    /* Decisione utente 2026-06-26: i coloni a bordo cadono con la nave. */
-    const lost = ev.popLost || 0;
-    const lostTxt = lost > 0
-      ? ' · <strong>' + lost + ' livell' + (lost === 1 ? 'o' : 'i') + '</strong> di pionieri perduti con la nave'
-      : '';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(fname) + '</strong>: fondazione annullata presso <strong>' +
-      (sys ? sys.name : '—') + '</strong> · motivo: ' + escapeHtml(ev.reason || '—') + lostTxt + '.', 'planet');
-  } else if (ev.kind === 'fleet-waypoint-reached') {
-    /* Fase B (decisione #46): cronaca breve per ogni tappa. La voce è
-       silenziata dal log se si chiude la prima tappa di un singolo move
-       (già coperta da `fleet-arrived`); qui interessa solo nella catena
-       multi-tappa. */
-    const fname = ev.fleetName || '—';
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    if (ev.wpTotal > 1) {
-      pushChronicle(ds + ' — <strong>' + escapeHtml(fname) + '</strong>: tappa ' + (ev.wpIdx + 1) + '/' + ev.wpTotal +
-        ' raggiunta presso <strong>' + (sys ? sys.name : '—') + '</strong>' + stag + '.', 'explore');
-    }
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'gov-queue-empty') {
-    pushChronicle(ds + ' — <strong>Governatore di ' + pname + ptag + '</strong>: la coda di costruzione è ferma — i cantieri attendono ordini.', 'planet');
-    if (ORION.tutorial) ORION.tutorial.fire('governor');
-  } else if (ev.kind === 'gov-slots-idle') {
-    pushChronicle(ds + ' — <strong>Governatore di ' + pname + ptag + '</strong>: ' + (ev.free || 0) + ' slot di costruzione liberi, nessun progetto in coda.', 'planet');
-    if (ORION.tutorial) ORION.tutorial.fire('governor');
-  } else if (ev.kind === 'gov-pop-near-cap') {
-    pushChronicle(ds + ' — <strong>Governatore di ' + pname + ptag + '</strong>: popolazione al ' + (ev.ratio || '—') + '% del tetto abitativo — è ora di espandere l\'habitat.', 'planet');
-    if (ORION.tutorial) ORION.tutorial.fire('governor');
-  } else if (ev.kind === 'gov-supply-falling') {
-    const RES = { food: 'cibo', water: 'acqua' };
-    pushChronicle(ds + ' — <strong>Governatore di ' + pname + ptag + '</strong>: scorte di <strong>' + RES[ev.res] + '</strong> in calo costante — carenza imminente se non si interviene.', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('governor');
-  } else if (ev.kind === 'gov-veterans-idle') {
-    pushChronicle(ds + ' — <strong>Governatore di ' + pname + ptag + '</strong>: ' + (ev.count || 1) + ' equipaggio/i con esperienza disponibile/i, nessuna spedizione in corso.', 'explore');
-    if (ORION.tutorial) ORION.tutorial.fire('governor');
-  } else if (ev.kind === 'gov-build-started') {
-    const SDEF = ORION.structures && ORION.structures.get(ev.structId);
-    const sname = SDEF ? SDEF.name : (ev.structId || '—');
-    pushChronicle(ds + ' — <strong>Governatore di ' + pname + ptag + '</strong>: avviata costruzione di <strong>' + sname + '</strong> (vocazione ' + (ev.vocation || '—') + ').', 'planet');
-    if (ORION.tutorial) ORION.tutorial.fire('governor');
-  } else if (ev.kind === 'gov-expand-started') {
-    const SDEF = ORION.structures && ORION.structures.get(ev.structId);
-    const sname = SDEF ? SDEF.name : (ev.structId || '—');
-    pushChronicle(ds + ' — <strong>Governatore di ' + pname + ptag + '</strong>: espansione di <strong>' + sname + '</strong> al livello ' + (ev.level || '?') + '.', 'planet');
-    if (ORION.tutorial) ORION.tutorial.fire('governor');
-  } else if (ev.kind === 'capital-declared') {
-    pushChronicle(ds + ' — <strong>' + pname + ptag + '</strong> dichiarata capitale di gruppo (transizione in corso).', 'planet');
-    if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('capital');
-  } else if (ev.kind === 'capital-transition-end') {
-    pushChronicle(ds + ' — <strong>' + pname + ptag + '</strong> entra ufficialmente in carica come capitale di gruppo · bonus +15% produzione, +10 slot.', 'planet');
-    if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('capital');
-  } else if (ev.kind === 'capital-decommissioned') {
-    pushChronicle(ds + ' — <strong>' + pname + ptag + '</strong> ha terminato il decommissioning · ritorno a regime normale.', 'planet');
-  } else if (ev.kind === 'research-complete') {
-    /* M13 Fase A (decisione #57): ricerca completata. Blurb dell'effetto
-       sbloccato (struttura esistente o modificatore passivo). */
-    const techBlurb = {
-      iperguida: 'viaggi di flotta ×⅓ · sbloccato il Convoglio iperspaziale (Mercantile III)',
-      hyper2: 'viaggi di flotta ×⅛ (Iperguida II)',
-      hyper3: 'viaggi di flotta ×1/20 (Iperguida III)',
-      scudi: 'sbloccato lo <strong>Scudo planetario</strong>',
-      esotici: 'sbloccato l\'<strong>Impianto esotico</strong>',
-      bonifica: 'sbloccato il <strong>Centro di ingegneria planetaria</strong> (più slot)',
-      terraform: 'sbloccati i <strong>Terraformatori</strong> (forte espansione slot)'
-    };
-    let blurb = techBlurb[ev.effect];
-    if (!blurb) {
-      /* Tech del pool (modificatore passivo): usa la sua descrizione. */
-      const def = ORION.research && ORION.research.get(ev.techId);
-      blurb = (def && def.desc) ? escapeHtml(def.desc) : 'nuovo ramo tecnologico disponibile';
-    }
-    pushChronicle(ds + ' — <strong>Ricerca completata</strong>: <strong>' + escapeHtml(ev.name || ev.techId) + '</strong> · ' + blurb + '.', 'planet');
-    if (ORION.tutorial) ORION.tutorial.fire('research-overview');
-  } else if (ev.kind === 'civ-contact') {
-    /* Primo contatto. Il tratto è noto solo se intel >= partial; altrimenti
-       si mostra "tratto ignoto". Il messaggio si adatta al reason. */
-    const reasonHint = (ev.reason === 'presence')
-      ? 'La tua flotta presente ha colto i primi segnali · dossier nella vista Civiltà ⬡'
-      : 'dossier nella vista Civiltà ⬡';
-    const traitFrag = ev.traitLabel ? ' · <em>' + escapeHtml(ev.traitLabel) + '</em>' : '';
-    pushChronicle(ds + ' — <strong>Primo contatto</strong> con <strong>' + escapeHtml(ev.civName) + '</strong> nel/nella ' + escapeHtml(ev.regionLabel) + traitFrag + ' · <span class="chronicle__hint">' + reasonHint + '</span>.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('civilizations');
-  } else if (ev.kind === 'civ-spotted') {
-    /* "Avvistata": esplori un loro sistema, nessun atto formale ancora.
-       Mantieni una flotta nel loro sistema per 3-4 Ι → contatto automatico. */
-    pushChronicle(ds + ' — Civiltà <strong>' + escapeHtml(ev.civName) + '</strong> avvistata nel/nella ' + escapeHtml(ev.regionLabel) + ' · <span class="chronicle__hint">mantieni una flotta nel loro sistema per il contatto formale</span>.', 'civ');
-  } else if (ev.kind === 'aifleet-detected') {
-    /* M18.x: i sensori (colonia/flotta) hanno captato una flotta altrui in
-       volo. Identità svelata solo con intel piena; altrimenti "non
-       identificata" (misteriosità #34). */
-    const whoFrag = ev.civName ? (' di <strong>' + escapeHtml(ev.civName) + '</strong>') : '';
-    const compFrag = ev.compKnown ? (' · missione di <em>' + escapeHtml(ev.missionLabel) + '</em>') : '';
-    const hint = ev.nearColony
-      ? 'rilevata dai sensori di colonia — avvicina una flotta per scrutarne la composizione'
-      : 'incrociata dai sensori di flotta — può essere seguita';
-    pushChronicle(ds + ' — Flotta non identificata' + whoFrag + ' rilevata nel/nella ' + escapeHtml(ev.regionLabel) + compFrag + ' · <span class="chronicle__hint">' + hint + '</span>.', 'civ');
-  } else if (ev.kind === 'aifleet-approach') {
-    const who = ev.civName ? ('<strong>' + escapeHtml(ev.civName) + '</strong>') : 'Una flotta non identificata';
-    pushChronicle(ds + ' — ' + who + ' (' + escapeHtml(ev.missionLabel) + ') è giunta nelle vicinanze di una tua colonia nel/nella ' + escapeHtml(ev.regionLabel) + ' · <span class="chronicle__hint">valuta scorta, scrutinio o intercettazione</span>.', 'civ');
-  } else if (ev.kind === 'aifleet-crossed') {
-    /* M18.x: incrocio passivo — info raccolte senza fermarsi. L'utente può
-       decidere di "Segui" per saperne di più. */
-    const whoFrag = ev.civName ? (' di <strong>' + escapeHtml(ev.civName) + '</strong>') : '';
-    const compFrag = ev.compKnown ? (' (missione di <em>' + escapeHtml(ev.missionLabel) + '</em>)') : ' (composizione ignota)';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.fleetName || 'La tua flotta') + '</strong> ha incrociato una flotta' + whoFrag + compFrag + ' nel/nella ' + escapeHtml(ev.regionLabel) + ' · <span class="chronicle__hint">clicca il contatto sulla mappa per il dossier, o dai l\'ordine «Segui» per scrutarla meglio</span>.', 'civ');
-  } else if (ev.kind === 'aifleet-hostile-encounter') {
-    /* M18.x: incrocio con flotta OSTILE non ingaggiata (la tua non è
-       aggressiva). Momento di decisione (auto-pausa), nessun danno. */
-    const who = ev.civName ? ('<strong>' + escapeHtml(ev.civName) + '</strong>') : 'una flotta ostile';
-    pushChronicle(ds + ' — ⚠ <strong>' + escapeHtml(ev.fleetName || 'La tua flotta') + '</strong> ha incrociato ' + who + ' (ostile) nel/nella ' + escapeHtml(ev.regionLabel) + ' · <span class="chronicle__hint">decidi: Intercetta, Segui, oppure ritírati. Nessuno scontro automatico (formazione non aggressiva).</span>', 'civ');
-  } else if (ev.kind === 'aifleet-skirmish') {
-    const who = ev.civName ? ('<strong>' + escapeHtml(ev.civName) + '</strong>') : 'una flotta ostile';
-    const hitFrag = ev.shipsHit > 0 ? (ev.shipsHit + ' scafi colpiti') : 'nessun danno serio';
-    pushChronicle(ds + ' — Scaramuccia: <strong>' + escapeHtml(ev.fleetName || 'la tua flotta') + '</strong> ha incrociato ' + who + ' nel/nella ' + escapeHtml(ev.regionLabel) + ' (' + hitFrag + ') · <span class="chronicle__hint">flotta avversaria sganciata — ripara e valuta il rientro</span>.', 'civ');
-  } else if (ev.kind === 'aifleet-destroyed') {
-    const who = ev.civName ? ('<strong>' + escapeHtml(ev.civName) + '</strong>') : 'una flotta non identificata';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.fleetName || 'La tua flotta') + '</strong> ha intercettato e disperso ' + who + ' nel/nella ' + escapeHtml(ev.regionLabel) + ' · <span class="chronicle__hint">contatto eliminato</span>.', 'civ');
-  } else if (ev.kind === 'aifleet-aggression') {
-    /* Attacco deliberato a una flotta NON ostile: la vittima ti riconosce
-       (nome pieno), la galassia prende nota. Il colpo vero e proprio è
-       raccontato dall'evento aifleet-destroyed/skirmish che segue. */
-    const who = ev.civName ? ('<strong>' + escapeHtml(ev.civName) + '</strong>') : 'una civiltà neutrale';
-    pushChronicle(ds + ' — ⚠ <strong>' + escapeHtml(ev.fleetName || 'La tua flotta') + '</strong> ha aggredito una flotta di ' +
-      who + ' (non ostile) nel/nella ' + escapeHtml(ev.regionLabel) +
-      ' · disposizione −' + (ev.dispoPen || 0) + ' · reputazione −' + (ev.repPen || 0) +
-      ' · <span class="chronicle__hint">la galassia ricorda chi spara per primo</span>.', 'civ');
-  } else if (ev.kind === 'follow-lost') {
-    const why = ev.reason === 'noroute' ? 'nessuna rotta verso il contatto' : 'il contatto si è dileguato';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.fleetName || 'La tua flotta') + '</strong> ha perso il contatto inseguito (' + why + ') · <span class="chronicle__hint">flotta in attesa di nuovi ordini</span>.', 'civ');
-  } else if (ev.kind === 'civ-intel-upgraded') {
-    const INTEL_LABEL = { fragmentary: 'frammentario', partial: 'parziale', complete: 'completo', deep: 'approfondito' };
-    /* Recap "cosa di nuovo" a questo livello (gating della vista Civiltà ⬡). */
-    const REVEAL = {
-      partial: 'allineamento, disposizione e stato delle relazioni',
-      complete: 'vocazione, tratto distintivo e forza militare stimata'
-    };
-    const newFrag = REVEAL[ev.to] ? ' · <span class="chronicle__hint">ora conosci: ' + escapeHtml(REVEAL[ev.to]) + '</span>' : '';
-    pushChronicle(ds + ' — 🛰 Ricognizione su <strong>' + escapeHtml(ev.civName) + '</strong>: dossier <strong>' +
-      escapeHtml(INTEL_LABEL[ev.to] || ev.to) + '</strong> (era ' + escapeHtml(INTEL_LABEL[ev.from] || ev.from || '—') + ')' +
-      newFrag + '.', 'civ');
-  } else if (ev.kind === 'espionage-result') {
-    const opLbl = (ORION.espionage && ORION.espionage.OP_LABEL[ev.op]) || 'Operazione coperta';
-    const civNm = '<strong>' + escapeHtml(ev.civName || '—') + '</strong>';
-    if (ev.ok && ev.op === 'infiltrate') {
-      const betrayHint = (ev.reveal && ev.reveal.betrayalRisk)
-        ? ' · <span class="chronicle__hint">⚠ tradimento ' + escapeHtml((ev.reveal.betrayal && ev.reveal.betrayal.level === 'imminent') ? 'imminente' : 'probabile') + '</span>'
-        : '';
-      pushChronicle(ds + ' — 🕵 Infiltrazione riuscita su ' + civNm +
-        ': dossier <strong>completo</strong> e segreti svelati' + betrayHint + '.', 'civ');
-    } else if (ev.ok && ev.op === 'sabotage') {
-      pushChronicle(ds + ' — 🕵 Sabotaggio riuscito su ' + civNm + ': la loro potenza ne esce colpita.', 'civ');
-    } else if (ev.ok && ev.op === 'steal') {
-      const loot = (ev.loot != null) ? (' · <strong>' + ev.loot + '</strong> crediti sottratti') : '';
-      pushChronicle(ds + ' — 🕵 Furto riuscito ai danni di ' + civNm + loot + '.', 'civ');
-    } else {
-      pushChronicle(ds + ' — 🕵 ' + escapeHtml(opLbl) + ' <strong>scoperta</strong> ai danni di ' + civNm +
-        ': reputazione intaccata e diffidenza in aumento.', 'civ');
-    }
-  } else if (ev.kind === 'pirate-nest-recon') {
-    const INTEL_LABEL = { fragmentary: 'parziale', partial: 'parziale', complete: 'completa' };
-    pushChronicle(ds + ' — Ricognizione <strong>' + escapeHtml(INTEL_LABEL[ev.to] || ev.to) + '</strong> di un covo pirata nel/nella ' + escapeHtml(ev.regionLabel) + ' · <span class="chronicle__hint">forza e livello stimati nella vista Civiltà ⬡</span>.', 'civ');
-  } else if (ev.kind === 'civ-expand') {
-    /* Voce di cronaca "da lontano": effetto senza svelare la mappa.
-       Misteriosità (#34): se la civ non è stata contattata, nome e regione
-       restano vaghi — "voci" è il registro corretto. */
-    const m = chronicleMysteryCiv(ev.civName, ev.regionLabel);
-    pushChronicle(ds + ' — Voci da' + (m.mystery ? ' ' : 'l/dalla ') + m.region + ': <strong>' + m.name + '</strong> ha annesso un nuovo sistema.', 'civ');
-  } else if (ev.kind === 'civ-war') {
-    const mw = chronicleMysteryCiv(ev.winner, ev.regionLabel);
-    const ml = chronicleMysteryCiv(ev.loser, ev.regionLabel);
-    const regionLbl = (mw.mystery && ml.mystery) ? 'in regioni non cartografate' : ('nel/nella ' + escapeHtml(ev.regionLabel));
-    pushChronicle(ds + ' — <strong>' + mw.name + '</strong> strappa un sistema a <strong>' + ml.name + '</strong> ' + regionLbl + '.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('civilizations');
-  } else if (ev.kind === 'civ-battle') {
-    /* M10 Fase D (decisione #47): guerra AI-vs-AI VISTA dal giocatore,
-       risolta col motore M09 → report reale. */
-    const stag = (ev.systemId != null && ev.systemId >= 0) ? systemTagHtml(ev.systemId) : '';
-    const verdict = ev.outcome === 'taken'
-      ? '<strong>' + escapeHtml(ev.attacker) + '</strong> conquista il sistema'
-      : '<strong>' + escapeHtml(ev.defender) + '</strong> resiste all\'assalto di <strong>' + escapeHtml(ev.attacker) + '</strong>';
-    pushChronicle(ds + ' — Battaglia di <strong>' + escapeHtml(ev.systemName || '—') + '</strong>' + stag + ': ' + verdict +
-      ' · navi perse ' + (ev.lostA || 0) + '/' + (ev.lostB || 0) + ' in ' + (ev.rounds || 0) + ' round.', 'civ');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-    if (ORION.tutorial) ORION.tutorial.fire('civilizations');
-  } else if (ev.kind === 'civ-fallen') {
-    const mf = chronicleMysteryCiv(ev.civName, '');
-    const mc = chronicleMysteryCiv(ev.conqueror, '');
-    pushChronicle(ds + ' — <strong>' + mf.name + '</strong> è caduta: ridotta a zero sistemi, assorbita da <strong>' + mc.name + '</strong>.', 'civ');
-  } else if (ev.kind === 'civ-emerged') {
-    const me = chronicleMysteryCiv(ev.civName, ev.regionLabel);
-    pushChronicle(ds + ' — ' + (me.mystery
-      ? 'Voci di una nuova potenza emergente da ' + me.region + ' · <em>identità non confermata</em>'
-      : 'Una nuova potenza emerge nel/nella ' + me.region + ': <strong>' + me.name + '</strong>') + '.', 'civ');
-  } else if (ev.kind === 'pirate-raid') {
-    pushChronicle(ds + ' — Predoni hanno colpito una rotta nel/nella ' + escapeHtml(ev.regionLabel) + '.', 'system');
-  } else if (ev.kind === 'diplo-war') {
-    /* M11 Fase A (decisione #51): transizioni diplomatiche. */
-    pushChronicle(ds + ' — <strong>Guerra dichiarata</strong> a <strong>' + escapeHtml(ev.civName) + '</strong>.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplomacy');
-  } else if (ev.kind === 'diplo-peace') {
-    pushChronicle(ds + ' — <strong>Pace</strong> stipulata con <strong>' + escapeHtml(ev.civName) + '</strong> · ostilità sospese.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplomacy');
-  } else if (ev.kind === 'diplo-alliance') {
-    pushChronicle(ds + ' — <strong>Alleanza</strong> stretta con <strong>' + escapeHtml(ev.civName) + '</strong> · patto di non-aggressione.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplomacy');
-  } else if (ev.kind === 'diplo-alliance-broken') {
-    pushChronicle(ds + ' — <strong>Alleanza rotta</strong> con <strong>' + escapeHtml(ev.civName) + '</strong> · reputazione intaccata.', 'civ');
-  } else if (ev.kind === 'diplo-rejected') {
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.civName) + '</strong> ha respinto la tua proposta diplomatica.', 'civ');
-  } else if (ev.kind === 'diplo-truce-expired') {
-    pushChronicle(ds + ' — La tregua con <strong>' + escapeHtml(ev.civName) + '</strong> è scaduta · stato di guerra ripristinato.', 'civ');
-  } else if (ev.kind === 'diplo-offer') {
-    /* M11 Fase B parziale: la AI ti invia un dispaccio (pace/alleanza). */
-    const DIP = ORION.diplomacy;
-    const lab = (DIP && DIP.offerLabel) ? DIP.offerLabel(ev.action) : ev.action;
-    pushChronicle(ds + ' — <strong>Dispaccio</strong> da <strong>' + escapeHtml(ev.civName) +
-      '</strong>: offrono <strong>' + escapeHtml(lab) + '</strong>. Apri la vista <strong>Civiltà</strong> per accettare o rifiutare.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplomacy');
-  } else if (ev.kind === 'diplo-offer-expired') {
-    pushChronicle(ds + ' — L\'offerta di <strong>' + escapeHtml(ev.civName) + '</strong> è scaduta senza risposta.', 'civ');
-  } else if (ev.kind === 'diplo-offer-rejected') {
-    pushChronicle(ds + ' — Hai respinto l\'offerta di <strong>' + escapeHtml(ev.civName) + '</strong>.', 'civ');
-  } else if (ev.kind === 'diplo-counter') {
-    /* M11 Fase B (decisione #94): la AI rilancia invece di rifiutare. */
-    const DIP = ORION.diplomacy;
-    const lab = (DIP && DIP.offerLabel) ? DIP.offerLabel(ev.action) : ev.action;
-    const pay = ev.payload || {};
-    pushChronicle(ds + ' — <strong>Controfferta</strong> da <strong>' + escapeHtml(ev.civName) +
-      '</strong>: <strong>' + escapeHtml(lab) + '</strong> in cambio di <strong>' +
-      (pay.met || 0) + ' met</strong> + <strong>' + (pay.en || 0) + ' en</strong>. Rispondi dalla vista <strong>Civiltà</strong>.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplo-counter');
-  } else if (ev.kind === 'diplo-ultimatum') {
-    const pay = ev.payload || {};
-    pushChronicle(ds + ' — <strong>ULTIMATUM</strong> da <strong>' + escapeHtml(ev.civName) +
-      '</strong>: cedi <strong>' + (pay.met || 0) + ' met</strong> + <strong>' + (pay.en || 0) +
-      ' en</strong> o sarà guerra. Rispondi dalla vista <strong>Civiltà</strong>.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplo-ultimatum');
-  } else if (ev.kind === 'diplo-ultimatum-paid') {
-    pushChronicle(ds + ' — Hai pagato il tributo a <strong>' + escapeHtml(ev.civName) + '</strong> · guerra scongiurata.', 'civ');
-  } else if (ev.kind === 'diplo-ultimatum-refused') {
-    pushChronicle(ds + ' — Hai respinto l\'ultimatum di <strong>' + escapeHtml(ev.civName) + '</strong>.', 'civ');
-  } else if (ev.kind === 'diplo-ultimatum-expired') {
-    pushChronicle(ds + ' — L\'ultimatum di <strong>' + escapeHtml(ev.civName) + '</strong> è scaduto senza risposta.', 'civ');
-  } else if (ev.kind === 'diplo-betrayal-warning') {
-    /* M11 Fase B (decisione #94): segnali di tradimento da civ Male. */
-    pushChronicle(ds + ' — <strong>Preavviso di tradimento</strong>: <strong>' + escapeHtml(ev.civName) +
-      '</strong> trama nell\'ombra. Hai <strong>' + (ev.graceI || 40) + ' Ι</strong> per appianare ' +
-      'la disputa (dono di buona fede dalla vista <strong>Civiltà</strong>) prima che dichiarino guerra.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplo-betrayal');
-  } else if (ev.kind === 'diplo-betrayed') {
-    pushChronicle(ds + ' — <strong>Tradimento</strong>: <strong>' + escapeHtml(ev.civName) +
-      '</strong> ha rotto l\'alleanza e ti dichiara guerra.', 'civ');
-  } else if (ev.kind === 'diplo-betrayal-defused') {
-    pushChronicle(ds + ' — Tradimento sventato: il dono di buona fede a <strong>' +
-      escapeHtml(ev.civName) + '</strong> ha riportato calma.', 'civ');
-  } else if (ev.kind === 'diplo-passage') {
-    pushChronicle(ds + ' — <strong>Trattato di passaggio</strong> con <strong>' + escapeHtml(ev.civName) +
-      '</strong>: libero transito reciproco nei sistemi.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplo-passage');
-  } else if (ev.kind === 'diplo-passage-broken') {
-    pushChronicle(ds + ' — Trattato di passaggio con <strong>' + escapeHtml(ev.civName) +
-      '</strong> revocato (' + escapeHtml(ev.reason || '') + ').', 'civ');
-  } else if (ev.kind === 'diplo-vassal') {
-    /* M11 (decisione #95): vassallaggio accettato. */
-    pushChronicle(ds + ' — <strong>Vassallaggio</strong>: <strong>' + escapeHtml(ev.civName) +
-      '</strong> si sottomette · pagherà tributo periodico in metalli ed energia.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplo-vassal');
-  } else if (ev.kind === 'diplo-vassal-released') {
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.civName) + '</strong> affrancato · torna libero.', 'civ');
-  } else if (ev.kind === 'diplo-vassal-rebel') {
-    const verb = ev.alignment === 'male' ? 'si ribella e dichiara guerra'
-                                          : 'rompe il vincolo e si dichiara libero';
-    pushChronicle(ds + ' — <strong>Ribellione</strong>: <strong>' + escapeHtml(ev.civName) + '</strong> ' + verb + '.', 'civ');
-  } else if (ev.kind === 'diplo-vassal-broken') {
-    pushChronicle(ds + ' — Vassallaggio con <strong>' + escapeHtml(ev.civName) +
-      '</strong> annullato (' + escapeHtml(ev.reason || '') + ').', 'civ');
-  } else if (ev.kind === 'diplo-vassal-tribute') {
-    const pay = ev.payload || {};
-    pushChronicle(ds + ' — Tributo da <strong>' + escapeHtml(ev.civName) + '</strong>: <strong>' +
-      (pay.met || 0) + ' met</strong> + <strong>' + (pay.en || 0) + ' en</strong> incamerati.', 'civ');
-  } else if (ev.kind === 'diplo-distress') {
-    /* M11 (decisione #95): aiuto-ad-alleato. */
-    const pay = ev.payload || {};
-    pushChronicle(ds + ' — <strong>Soccorso</strong> richiesto da <strong>' + escapeHtml(ev.civName) +
-      '</strong>: <strong>' + (pay.met || 0) + ' met</strong> + <strong>' + (pay.en || 0) +
-      ' en</strong>. Rispondi dalla vista <strong>Civiltà</strong>.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('diplo-distress');
-  } else if (ev.kind === 'diplo-distress-aided') {
-    pushChronicle(ds + ' — Aiuto inviato a <strong>' + escapeHtml(ev.civName) + '</strong> · gratitudine + reputazione.', 'civ');
-  } else if (ev.kind === 'diplo-distress-ignored') {
-    pushChronicle(ds + ' — Hai ignorato il soccorso di <strong>' + escapeHtml(ev.civName) + '</strong>.', 'civ');
-  } else if (ev.kind === 'diplo-distress-rejected') {
-    pushChronicle(ds + ' — Hai respinto il soccorso di <strong>' + escapeHtml(ev.civName) + '</strong>.', 'civ');
-  } else if (ev.kind === 'garrison-declared') {
-    /* M13 B-2 (decisione #93): presidio militare dichiarato — il sistema è
-       sotto il tuo controllo militare finché la flotta lo mantiene. */
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    const stag = ev.sysId != null && ev.sysId >= 0 ? systemTagHtml(ev.sysId) : '';
-    pushChronicle(ds + ' — <strong>Presidio dichiarato</strong> a <strong>' +
-      escapeHtml(sys ? sys.name : '—') + '</strong>' + stag + ' · ' + escapeHtml(ev.fleetName || 'flotta') +
-      ' controlla il sistema. Si scioglie se la flotta lascia o cala sotto la soglia.', 'civ');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'garrison-compromised') {
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    const stag = ev.sysId != null && ev.sysId >= 0 ? systemTagHtml(ev.sysId) : '';
-    pushChronicle(ds + ' — <strong>Presidio compromesso</strong> a <strong>' +
-      escapeHtml(sys ? sys.name : '—') + '</strong>' + stag + ' · la flotta è fuori soglia. Rinforzi entro 20 Ι o decade.', 'civ');
-  } else if (ev.kind === 'garrison-restored') {
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    const stag = ev.sysId != null && ev.sysId >= 0 ? systemTagHtml(ev.sysId) : '';
-    pushChronicle(ds + ' — Presidio a <strong>' + escapeHtml(sys ? sys.name : '—') + '</strong>' + stag +
-      ' ripristinato.', 'civ');
-  } else if (ev.kind === 'garrison-lapsed') {
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    const stag = ev.sysId != null && ev.sysId >= 0 ? systemTagHtml(ev.sysId) : '';
-    pushChronicle(ds + ' — Presidio a <strong>' + escapeHtml(sys ? sys.name : '—') + '</strong>' + stag +
-      ' <strong>decaduto</strong>: il sistema non è più sotto il tuo controllo militare.', 'civ');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'garrison-released') {
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    const stag = ev.sysId != null && ev.sysId >= 0 ? systemTagHtml(ev.sysId) : '';
-    pushChronicle(ds + ' — Presidio a <strong>' + escapeHtml(sys ? sys.name : '—') + '</strong>' + stag +
-      ' sciolto volontariamente.', 'civ');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'tech-captured') {
-    /* M13 B-2 (decisione #93): bottino dati da civ avanzata sconfitta. */
-    const how = ev.captureKind === 'raid' ? 'raid sulla colonia' : 'scaramuccia';
-    pushChronicle(ds + ' — <strong>Tecnologia catturata</strong>: <em>' + escapeHtml(ev.name || ev.techId) +
-      '</em> dai dati strappati a <strong>' + escapeHtml(ev.fromCivName || 'una civiltà') +
-      '</strong> (' + how + '). Sbloccata.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('tech-capture');
-  } else if (ev.kind === 'tech-reaction') {
-    pushChronicle(ds + ' — <strong>Reazione diplomatica</strong>: le civiltà contattate reagiscono al tuo sblocco di <em>' +
-      escapeHtml(ev.name || ev.techId) + '</em>.', 'civ');
-  } else if (ev.kind === 'cohesion-attack-backlash') {
-    /* Coesione #54 (cablata in pulizia #68 Fase 3): solidarietà locale. */
-    const stag = ev.sysId != null && ev.sysId >= 0 ? systemTagHtml(ev.sysId) : '';
-    pushChronicle(ds + ' — <strong>Solidarietà locale</strong>' + stag + ': il tuo attacco a <strong>' +
-      escapeHtml(ev.attackedName || '—') + '</strong> indigna ' + ev.count +
-      (ev.count === 1 ? ' civiltà vicina' : ' civiltà vicine') + ' del sistema coeso (−15 disposizione).', 'civ');
-  } else if (ev.kind === 'system-cohesion-formed') {
-    /* M10 Fase B (decisione #52 §13.6): consorzio locale che emerge. */
-    const stag = ev.sysId != null && ev.sysId >= 0 ? systemTagHtml(ev.sysId) : '';
-    const names = (ev.owners || []).map(function (o) { return '<strong>' + escapeHtml(o.name) + '</strong>'; }).join(' + ');
-    pushChronicle(ds + ' — <strong>Sistema coeso</strong> a <strong>' + escapeHtml(ev.systemName || '—') + '</strong>' + stag +
-      ' · ' + names + ' coabitano in pace. Passare, attaccare o colonizzare costa disposizione di tutti i membri.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('cohesion');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'system-cohesion-broken') {
-    const stag = ev.sysId != null && ev.sysId >= 0 ? systemTagHtml(ev.sysId) : '';
-    pushChronicle(ds + ' — Il consorzio locale a <strong>' + escapeHtml(ev.systemName || '—') + '</strong>' + stag + ' si è <strong>dissolto</strong>.', 'civ');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'federation-formed') {
-    /* M10 Fase B (decisione #52 §13.8): federazione emergente, entità composita. */
-    const members = (ev.memberNames || []).map(function (n) { return '<strong>' + escapeHtml(n) + '</strong>'; }).join(' + ');
-    pushChronicle(ds + ' — Nasce la <strong>' + escapeHtml(ev.fedName) + '</strong>: ' + members +
-      ' suggellano un patto federativo. Decisioni concertate, somma di pianeti e potenza.', 'civ');
-    if (ORION.tutorial) ORION.tutorial.fire('federations');
-  } else if (ev.kind === 'federation-broken') {
-    const REASON = {
-      'members-fallen': 'troppi membri caduti', 'territory-loss': 'perdita di territorio',
-      'vocation-drift': 'divergenza di vocazioni', 'unknown': 'cause interne'
-    };
-    pushChronicle(ds + ' — La <strong>' + escapeHtml(ev.fedName) + '</strong> si è dissolta · ' +
-      (REASON[ev.reason] || ev.reason || 'cause interne') + '.', 'civ');
-  } else if (ev.kind === 'pirate-cleared') {
-    /* M10 Fase E: covo sgominato → taglia. */
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    const sys = (ev.systemId != null && ORION.game.galaxy.systems[ev.systemId]) ? ORION.game.galaxy.systems[ev.systemId].name : '—';
-    const rw = ev.reward || {};
-    pushChronicle(ds + ' — <strong>Covo pirata sgominato</strong> a <strong>' + escapeHtml(sys) + '</strong>' + stag +
-      ' · taglia: ' + resIcon('met') + (rw.met || 0) + ' ' + resIcon('en') + (rw.en || 0) + '.', 'explore');
-    if (ORION.tutorial) ORION.tutorial.fire('pirates');
-  } else if (ev.kind === 'pirate-raid-won') {
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    const rw = ev.reward || {};
-    pushChronicle(ds + ' — Covo pirata colpito e indebolito' + stag + ' · bottino ' + resIcon('met') + (rw.met || 0) + ' ' + resIcon('en') + (rw.en || 0) + '.', 'explore');
-    if (ORION.tutorial) ORION.tutorial.fire('pirates');
-  } else if (ev.kind === 'raider-inbound') {
-    const stag = ev.targetSysId != null && ev.targetSysId >= 0 ? systemTagHtml(ev.targetSysId) : '';
-    pushChronicle(ds + ' — <strong>Predoni in rotta</strong> verso la flotta <strong>' + escapeHtml(ev.targetFleetName || '—') + '</strong>' + stag + ' (arrivo fra ' + (ev.eta || 0) + ' ' + iU() + ').', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('pirates');
-  } else if (ev.kind === 'raider-hit') {
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    const verb = ev.playerWon ? 'respinge i predoni' : 'subisce l\'attacco predone';
-    const losses = ev.lost > 0 ? ' · ' + ev.lost + ' nave/i perdute' : ' · nessuna perdita';
-    /* Scorta da battaglia accorsa in difesa (modello presenza nel sistema). */
-    const allies = Array.isArray(ev.allies) && ev.allies.length
-      ? ' (con ' + ev.allies.map(function (n) { return '<strong>' + escapeHtml(n) + '</strong>'; }).join(', ') + ')'
-      : '';
-    const crewLoss = ev.crewLost > 0 ? ' · <strong>' + ev.crewLost + ' equipaggi persi</strong>' : '';
-    pushChronicle(ds + ' — Flotta <strong>' + escapeHtml(ev.fleetName || '—') + '</strong>' + allies + ' ' + verb + stag + losses + crewLoss + '.', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('pirates');
-  } else if (ev.kind === 'raider-fizzle') {
-    /* preda fuggita: voce leggera, niente spam */
-    pushChronicle(ds + ' — I predoni non hanno trovato la preda e si sono dileguati.', 'system');
-  } else if (ev.kind === 'battle-skirmish') {
-    /* M09 Fase A (decisione #49): scaramuccia lampo. */
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId != null && ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    const verb = ev.playerWon ? 'respinge il nemico' : 'è costretta alla ritirata';
-    const losses = ev.lost > 0 ? ' · ' + ev.lost + ' nave/i perdute' : ' · nessuna perdita';
-    const crewLoss = ev.crewLost > 0 ? ' · <strong>' + ev.crewLost + ' equipaggi persi</strong>' : '';
-    /* Fase B: se lo scontro ha arretrato il confine di una civiltà AI. */
-    let rollback = '';
-    if (ev.report && ev.report.rolledBackSystem != null) {
-      rollback = (ev.report.alignmentImpact === 'light')
-        ? ' · <strong>sistema liberato</strong> (reputazione luminosa)'
-        : ' · <strong>sistema strappato</strong> (reputazione oscura)';
-    }
-    /* Decisione 2026-06-26: se l'attacco MIRATO a un loro pianeta lo ha
-       razziato, chiariamo che il corpo NON è occupato — torna libero e va
-       colonizzato ex-novo se lo vuoi tenere (niente passaggio automatico di
-       popolazione/strutture). */
-    let razed = '';
-    if (ev.report && ev.report.bodyRazed) {
-      const bodyNm = (ev.systemId != null && ev.report.bodyLost)
-        ? _flBodyNm(ORION.game, ev.systemId, ev.report.bodyLost) : null;
-      const where = bodyNm ? ('<strong>' + escapeHtml(bodyNm) + '</strong>') : 'la colonia nemica colpita';
-      razed = ' · ' + where + ' <strong>razziata</strong>: il corpo torna <strong>libero</strong> (non occupato) — ' +
-        '<span class="chronicle__hint">coloniza ex-novo per insediartici</span>';
-    }
-    pushChronicle(ds + ' — Scontro presso <strong>' + (sys ? sys.name : '—') + '</strong>' + stag + ': <strong>' +
-      escapeHtml(ev.fleetName) + '</strong> ' + verb + losses + crewLoss + rollback + razed + '.', ev.playerWon ? 'explore' : 'system');
-    ORION.lastBattle = ev.report || null;
-    if (ORION.tutorial) ORION.tutorial.fire('combat');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'incursion-inbound') {
-    /* Preavviso (recovery-friendly #22): l'incursione arriva fra ETA Ι.
-       Fase B: può essere un'incursione AI di conquista (più grave).
-       Bug fix 2026-06-15 (feedback utente "in arrivo a ___"): quando il
-       bersaglio è una stazione (M16 Fase B #82), `targetColonyKey` è null
-       e colonyNameFromKey ritorna '—'. Riusiamo siegeTargetName che già
-       gestisce entrambi i casi (mappiamo i campi su quelli che si aspetta). */
-    const tn = siegeTargetName({
-      stationId: ev.targetStationId,
-      colonyKey: ev.targetColonyKey,
-      systemId: ev.targetSysId
-    });
-    const tag = ev.targetSysId >= 0 ? bodyTagHtml(ev.targetSysId) : '';
-    const who = (ev.attackerKind === 'ai')
-      ? ('Forza d\'invasione di <strong>' + escapeHtml(ev.civName || 'una civiltà') + '</strong>')
-      : '<strong>Incursione pirata</strong>';
-    pushChronicle(ds + ' — ' + who + ' in rotta verso ' + tn + tag +
-      ' · arrivo stimato fra <strong>' + ev.eta + ' ' + iU() + '</strong>. Prepara le difese.', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire(ev.attackerKind === 'ai' ? 'siege' : 'combat');
-    /* Richiedi un re-render della mappa: il marker pulsante sul bersaglio
-       deve apparire subito, non al prossimo tick. */
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'siege-begin') {
-    const cn = siegeTargetName(ev);
-    const tag = ev.systemId >= 0 ? bodyTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — <strong>Assedio</strong> su ' + cn + tag + ': l\'attaccante ingaggia le difese. ' +
-      '<span class="chronicle__hint">reazioni nella vista Flotta ⬡</span>', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('siege');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'siege-round') {
-    const cn = siegeTargetName(ev);
-    const crewLoss = ev.crewLost > 0 ? ' · <strong>' + ev.crewLost + ' equipaggi persi</strong>' : '';
-    const popLoss = ev.colonistsLost > 0 ? ' · <strong>' + ev.colonistsLost + ' coloni persi</strong>' : '';
-    pushChronicle(ds + ' — Assedio di ' + cn + ' · round ' + ev.round + ' — difese ' + Math.round(ev.def) +
-      ' / attaccante ' + Math.round(ev.atk) + crewLoss + popLoss + '.', 'system');
-  } else if (ev.kind === 'siege-end') {
-    const cn = siegeTargetName(ev);
-    const tag = ev.systemId >= 0 ? bodyTagHtml(ev.systemId) : '';
-    let txt;
-    if (ev.outcome === 'repelled') txt = '<strong>Assedio respinto</strong> su ' + cn + tag + ' — l\'attaccante si ritira.';
-    else if (ev.outcome === 'looted') txt = '<strong>' + cn + tag + ' saccheggiata</strong>: risorse trafugate, danni.';
-    else if (ev.outcome === 'captured') txt = '<strong>' + cn + tag + ' catturata</strong>: ora è un presidio nemico — riconquistala con un attacco.';
-    else txt = 'Assedio revocato su ' + cn + tag + '.';
-    pushChronicle(ds + ' — ' + txt, ev.outcome === 'repelled' ? 'explore' : 'system');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'colony-looted') {
-    const cn = colonyNameFromKey(ev.colonyKey);
-    const L = ev.looted || {};
-    const parts = ['met', 'en', 'food', 'water'].filter(function (k) { return L[k] > 0; })
-      .map(function (k) { return resGlyph(k) + ' ' + L[k]; });
-    pushChronicle(ds + ' — Saccheggio di ' + cn + ': ' + (parts.join(' · ') || 'nulla di rilevante') + ' · morale d\'impero in calo.', 'system');
-  } else if (ev.kind === 'colony-conquered') {
-    /* M09 Fase B: colonia conquistata da una civiltà AI. */
-    const cn = colonyNameFromKey(ev.colonyKey);
-    pushChronicle(ds + ' — <strong>' + cn + ' è caduta</strong>: conquistata da <strong>' + escapeHtml(ev.civName || 'una civiltà') + '</strong>' +
-      (ev.wasCapital ? ' — era la tua <strong>capitale</strong>' : '') + '. Il morale d\'impero crolla.', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('decline');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'colony-razed') {
-    const cn = colonyNameFromKey(ev.colonyKey);
-    pushChronicle(ds + ' — <strong>' + cn + ' è stata rasa al suolo</strong> da <strong>' + escapeHtml(ev.civName || 'una civiltà') + '</strong>' +
-      (ev.wasCapital ? ' — era la tua <strong>capitale</strong>' : '') + '. Non resta che cenere.', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('decline');
-    if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
-  } else if (ev.kind === 'fleet-intercepted') {
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.fleetName) + '</strong> intercettata in rotta presso <strong>' +
-      (sys ? sys.name : '—') + '</strong>' + stag + ': avvistamento ostile, scontro imminente.', 'system');
-  } else if (ev.kind === 'fleet-supply-low') {
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.fleetName) + '</strong>: viveri in esaurimento (' +
-      Math.max(0, Math.round(ev.viveri || 0)) + ' ' + iU() + ' di autonomia) presso <strong>' +
-      (sys ? sys.name : '—') + '</strong>' + stag + '. Rifornisci a un porto amico o fai rotta verso casa.', 'system');
-    if (ORION.tutorial) ORION.tutorial.fire('fleet-supply');
-  } else if (ev.kind === 'fleet-supply-critical') {
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    const stag = ev.systemId >= 0 ? systemTagHtml(ev.systemId) : '';
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.fleetName) + '</strong>: <strong>viveri esauriti</strong> presso <strong>' +
-      (sys ? sys.name : '—') + '</strong>' + stag + '. Razionamento: ho impostato <strong>Rientro al porto più vicino</strong> (lenta + usura). ' +
-      'Dai un altro ordine per cambiare, oppure lasciala rientrare.', 'system');
-  } else if (ev.kind === 'fleet-resupplied') {
-    const sys = ORION.game.galaxy.systems[ev.systemId];
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.fleetName) + '</strong> rifornita presso <strong>' +
-      (sys ? sys.name : '—') + '</strong>: viveri al massimo, deriva rientrata.', 'system');
-  } else if (ev.kind === 'dispatch-offered') {
-    /* Courtship 2026-06-15: se è la prima offerta in "modalità premurosa",
-       lo evidenziamo per far capire al giocatore che il sistema esiste
-       (altrimenti potrebbe ignorarla pensando sia rumore). */
-    const courtshipHint = ev.courtship
-      ? ' <span class="chronicle__hint">(primo segnale dalla galassia — il sistema Dispacci è attivo)</span>'
-      : ' <span class="chronicle__hint">(pannello Dispacci ✉)</span>';
-    pushChronicle(ds + ' — Nuovo incarico da <strong>' + escapeHtml(ev.sourceName || '—') + '</strong>: ' +
-      escapeHtml(ev.title || '') + courtshipHint + '.', 'civ');
-  } else if (ev.kind === 'dispatch-done') {
-    pushChronicle(ds + ' — Incarico completato: <strong>' + escapeHtml(ev.title || '') + '</strong> · ricompensa riscossa.', 'civ');
-  } else if (ev.kind === 'dispatch-failed') {
-    pushChronicle(ds + ' — Incarico fallito: <strong>' + escapeHtml(ev.title || '') + '</strong> · qualche relazione incrinata.', 'crit');
-  } else if (ev.kind === 'dispatch-expired') {
-    pushChronicle(ds + ' — Incarico scaduto senza risposta: ' + escapeHtml(ev.title || '') + '.', 'system');
-  } else if (ev.kind === 'dispatch-void') {
-    pushChronicle(ds + ' — Incarico annullato: ' + escapeHtml(ev.title || '') + (ev.reason ? ' (' + escapeHtml(ev.reason) + ')' : '') + '.', 'system');
-  } else if (ev.kind === 'mekhari-contract-done') {
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    const who = ev.boss && ev.name ? ('il covo-boss <strong>' + escapeHtml(ev.name) + '</strong>') : 'il covo pirata';
-    pushChronicle(ds + ' — Cacciatori Mekhari hanno sgominato ' + who + ' su <strong>' + (sys ? sys.name : '—') + '</strong>.', 'civ');
-  } else if (ev.kind === 'crisis-raised') {
-    pushChronicle(ds + ' — <strong>Crisi galattica:</strong> ' + escapeHtml(ev.title || '—') + ' <span class="chronicle__hint">(pannello Dispacci · rispondi)</span>.', 'crit');
-  } else if (ev.kind === 'crisis-lapsed') {
-    pushChronicle(ds + ' — Crisi <strong>' + escapeHtml(ev.title || '—') + '</strong> ignorata: prevale l\'inazione (' + escapeHtml(ev.choiceLabel || '') + ').', 'crit');
-  } else if (ev.kind === 'anomaly-relic-found') {
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    const loot = ev.reward || {};
-    const lootStr = Object.keys(loot).map(function (r) { return resIcon(r) + Math.round(loot[r]); }).join(' · ');
-    pushChronicle(ds + ' — Reliquie antiche esplorate su <strong>' + (sys ? sys.name : '—') + '</strong>: cache recuperata' + (lootStr ? ' (' + lootStr + ')' : '') + '.', 'system');
-  } else if (ev.kind === 'anomaly-depleted') {
-    const sys = ORION.game.galaxy.systems[ev.sysId];
-    pushChronicle(ds + ' — Il giacimento su <strong>' + (sys ? sys.name : '—') + '</strong> è quasi esausto: si rigenererà col tempo.', 'system');
-  } else if (ev.kind === 'fsp-contact') {
-    pushChronicle(ds + ' — Segnale anomalo nello spazio profondo presso <strong>' + escapeHtml(ev.sysName || '—') + '</strong>: un Fenomeno di Spazio Profondo attende analisi.', 'system');
-  } else if (ev.kind === 'fsp-scanned') {
-    pushChronicle(ds + ' — Fenomeno di Spazio Profondo classificato presso <strong>' + escapeHtml(ev.sysName || '—') + '</strong>: ' + escapeHtml(ev.className || '—') + '.', 'system');
-  } else if (ev.kind === 'fsp-revealed') {
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.name || 'Fenomeno') + '</strong> investigato presso ' + escapeHtml(ev.sysName || '—') + ': ' + escapeHtml(ev.text || '') , 'system');
-  } else if (ev.kind === 'fsp-claimed') {
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.name || 'Fenomeno') + '</strong> ora sotto il tuo controllo (presidio).', 'system');
-  } else if (ev.kind === 'fsp-lost') {
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.name || 'Fenomeno') + '</strong> presso ' + escapeHtml(ev.sysName || '—') + ' è stato sottratto da ' + escapeHtml(ev.faction || 'una fazione rivale') + ': lasciato indifeso. Puoi tornare a rivendicarlo.', 'crit');
-  } else if (ev.kind === 'fsp-ambient') {
-    /* Nudge "si impara giocando" (§17.7.1): la flotta sente un campo anomalo
-       attraversando lo spazio profondo presso un sistema. Testo OPACO (niente
-       numeri/segno): spinge solo a scansionare/investigare il Fenomeno. */
-    pushChronicle(ds + ' — <strong>' + escapeHtml(ev.fleetName || 'Una flotta') + '</strong> avverte una corrente anomala nei pressi di <strong>' + escapeHtml(ev.sysName || '—') + '</strong>: un Fenomeno di Spazio Profondo influenza i viaggi nei dintorni. Scansionalo per capirne la natura.', 'system');
-    if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire('fenomeni');
-  } else if (ev.kind === 'empire-fallen') {
-    if (ev.hard) {
-      pushChronicle(ds + ' — <strong>La tua civiltà è caduta.</strong> Senza più colonie, l\'impero si dissolve negli annali galattici.', 'system');
-      showDefeatModal();
-    } else {
-      pushChronicle(ds + ' — <strong>Esilio.</strong> Hai perso l\'ultima colonia: la tua civiltà sopravvive solo nelle flotte superstiti. Ricolonizza per risorgere.', 'system');
-    }
-  }
+/* Effetti dichiarati dal testo di un evento (eseguiti solo all'emissione). */
+function runChronicleFx(list, ev) {
+  (list || []).forEach(function (f) {
+    if (f.type === 'tutorial') { if (ORION.tutorial && ORION.tutorial.fire) ORION.tutorial.fire(f.id); }
+    else if (f.type === 'map') { if (ORION.map && ORION.map.requestRender) ORION.map.requestRender(); }
+    else if (f.type === 'lastBattle') { ORION.lastBattle = ev.report || null; }
+    else if (f.type === 'defeat') { showDefeatModal(); }
+  });
+}
+/* Voce di cronaca per un'azione del giocatore (kind `cmd-*`, testo in
+   js/chronicle-text.js). `data` è testo grezzo: l'escape avviene a schermo. */
+function chronicleAction(kind, data) {
+  const g = ORION.game;
+  pushChronicle(ORION.chronicleText.entry(kind, g ? (g.timeImpulsi || 0) : 0, data));
 }
 
 /* M09 (decisione #49): nome leggibile di una colonia dalla sua chiave
@@ -13495,29 +12569,10 @@ function openEmpireEditor() {
   preview();
 }
 
-function colonyNameFromKey(key) {
-  const g = ORION.game;
-  if (!g || !key) return '—';
-  const parts = String(key).split(':');
-  const sid = Number(parts[0]); const bk = parts[1];
-  try {
-    const sys = ORION.system.generate(g.galaxy, sid);
-    const pl = ORION.planet.generate(g.galaxy, sys, bk);
-    return pl ? ('<strong>' + escapeHtml(pl.name) + '</strong>') : ('Sistema ' + sid);
-  } catch (e) { return 'Sistema ' + sid; }
-}
+function colonyNameFromKey(key) { return ORION.chronicleText.colonyNameFromKey(ORION.game, key); }
 
 /* Nome del bersaglio di un assedio (colonia o stazione M16 Fase B #81). */
-function siegeTargetName(ev) {
-  if (ev.stationId) {
-    const g = ORION.game;
-    const st = (g && ORION.station) ? ORION.station.stationById(g, ev.stationId) : null;
-    if (st) return '<strong>' + escapeHtml(st.name) + '</strong>';
-    const sn = (g && ev.systemId != null && g.galaxy.systems[ev.systemId]) ? g.galaxy.systems[ev.systemId].name : null;
-    return sn ? ('<strong>la stazione in ' + escapeHtml(sn) + '</strong>') : '<strong>una stazione</strong>';
-  }
-  return colonyNameFromKey(ev.colonyKey);
-}
+function siegeTargetName(ev) { return ORION.chronicleText.siegeTargetName(ORION.game, ev); }
 
 /* Nome esplicito del bersaglio di un'incursione in arrivo (flotta, colonia o
    stazione). Garantisce sempre una destinazione leggibile — mai "—":
@@ -15759,9 +14814,7 @@ function openGarrisonPicker(sysId, bodyKey) {
       if (!fleet) { close(); return; }
       const r = ORION.fleet.setOrder(g, fleet, { type: 'garrison', toSysId: sysId, bodyKey: bodyKey });
       if (!r.ok) { showToast(r.reason || 'Ordine rifiutato'); return; }
-      pushChronicle(ORION.calendar.currentDS(g) + ' — Schieramento difensivo: <strong>' + escapeHtml(fleet.name) +
-        '</strong> in osservazione di <strong>' + escapeHtml(tgtTxt) + '</strong>' +
-        (sysId >= 0 ? systemTagHtml(sysId) : '') + '.', 'system');
+      chronicleAction('cmd-fleet-garrison', { fleetName: fleet.name, target: tgtTxt, sysId: sysId });
       persistGame(g);
       close();
       if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
@@ -16089,11 +15142,7 @@ function dossierLineHtml(io) {
    auto-pausa) — così te ne accorgi e sai cosa sta indagando. */
 function announceRecon(g, fleet, sysId) {
   const civ = (ORION.ai && ORION.ai.civForSystem) ? ORION.ai.civForSystem(g, sysId) : null;
-  const sysNm = (g.galaxy.systems[sysId] || {}).name || ('Sistema ' + sysId);
-  const who = civ ? ('<strong>' + escapeHtml(civ.name) + '</strong>') : 'la presenza locale';
-  pushChronicle(ORION.calendar.currentDS(g) + ' — 🛰 <strong>' + escapeHtml(fleet.name) +
-    '</strong> avvia la ricognizione su ' + who + ' nel sistema <strong>' + escapeHtml(sysNm) + '</strong>' +
-    ' · <span class="chronicle__hint">tieni la flotta in orbita per accumulare il dossier</span>.', 'civ');
+  chronicleAction('cmd-fleet-recon', { fleetName: fleet.name, civName: civ ? civ.name : null, sysId: sysId });
 }
 
 /* =====================================================================
@@ -16936,9 +15985,7 @@ function openAttackPicker(sysId, civId, bodyKey) {
       const r = ORION.fleet.setOrder(g, fleet, { type: 'attack', toSysId: sysId, bodyKey: targetBodyKey });
       if (!r.ok) { showToast(r.reason || 'Ordine rifiutato'); return; }
       const tgtTxt = targetPlanetName ? (targetPlanetName + ' (' + (sys ? sys.name : '—') + ')') : (sys ? sys.name : '—');
-      pushChronicle(ORION.calendar.currentDS(g) + ' — Ordine d\'attacco: <strong>' + escapeHtml(fleet.name) +
-        '</strong> in rotta verso <strong>' + escapeHtml(tgtTxt) + '</strong>' +
-        (sysId >= 0 ? systemTagHtml(sysId) : '') + ' (' + escapeHtml(civ ? civ.name : '—') + ').', 'system');
+      chronicleAction('cmd-fleet-attack', { fleetName: fleet.name, target: tgtTxt, sysId: sysId, civName: civ ? civ.name : null });
       persistGame(g);
       close();
       if (ORION.map && ORION.map.requestRender) ORION.map.requestRender();
@@ -17078,39 +16125,38 @@ const MAX_CHRONICLE = 40;
 function resetChronicle(galaxy, startDS) {
   const home = galaxy.systems[galaxy.homeId];
   const homeGrp = galaxy.groups.find(function (gp) { return gp.id === galaxy.homeGroupId; });
-  const homeTag = homeGrp && homeGrp.acronym ? ' <span class="name-tag">[' + homeGrp.acronym + ']</span>' : '';
-  const html = startDS + ' — Galassia generata: ' + galaxy.count + ' sistemi. ' +
-    'Origine nel sistema <strong>' + home.name + '</strong>' + homeTag + '.';
-  if (ORION.game) ORION.game.chronicle = [{ html: html, mod: 'system', cat: 'galaxy' }];
+  const g = ORION.game;
+  const entry = ORION.chronicleText.entry('game-start', g ? (g.timeImpulsi || 0) : 0, {
+    startDS: startDS, count: galaxy.count, homeName: home.name,
+    homeAcronym: (homeGrp && homeGrp.acronym) || ''
+  });
+  entry.cat = 'galaxy';   /* mod 'system' ma sezione Galassia, come prima di D2c */
+  if (g) g.chronicle = [entry];
   /* All'avvio partita resetta gli "unread" e fa partire dalla sezione Galassia. */
   ORION.chronicleUnread = { galaxy: false, colony: false };
   const log = document.querySelector('[data-bind="chronicle"]');
   if (!log) return;
   log.innerHTML =
     (ORION.chronicleSection === 'galaxy'
-      ? '<li class="chronicle__entry chronicle__entry--system">' + html + '</li>'
+      ? chronicleEntryHtml(entry)
       : '<li class="chronicle__entry chronicle__entry--system">Nessuna voce.</li>');
 }
 
-function pushChronicle(html, modifier, category, opts) {
-  /* `category` opzionale: se assente la deriviamo dal modifier (regola
-     di fallback per chiamate dirette non passate da chronicleEvent).
-     `opts.silent` (o `ORION._chronicleSilentNext` settato da chronicleEvent
-     per un kind in CHRONICLE_SILENT_KINDS): l'entry entra nel log ma non
-     attiva l'aura pulsante sulla linguetta.
-     `opts.target` (o `ORION._chronicleTargetNext`): metadata cliccabile
-     {type, sysId?, bodyKey?, civId?, view?}; null = entry non cliccabile. */
-  const cat = (category === 'galaxy' || category === 'colony')
-    ? category
-    : chronicleCategoryFromMod(modifier || '');
-  const silent = !!((opts && opts.silent) || ORION._chronicleSilentNext);
-  const target = (opts && opts.target) || ORION._chronicleTargetNext || null;
+/* Inserisce una voce a dati (D2c) in testa a game.chronicle e, se l'utente
+   sta guardando quella sezione, nel DOM. Il testo viene da
+   ORION.chronicleText; `entry` porta già kind/data/mod/cat (+ target).
+   `opts.silent`: l'entry entra nel log ma non attiva l'aura pulsante. */
+function pushChronicle(entry, opts) {
+  if (!entry) return;
+  const cat = (entry.cat === 'galaxy' || entry.cat === 'colony')
+    ? entry.cat
+    : chronicleCategoryFromMod(entry.mod || '');
+  entry.cat = cat;
+  const silent = !!(opts && opts.silent);
   /* Persist nel game state: il DOM lo ricaviamo, ma la fonte di verità
      per il save (e il replay dopo F5) è game.chronicle[]. */
   if (ORION.game) {
     if (!Array.isArray(ORION.game.chronicle)) ORION.game.chronicle = [];
-    const entry = { html: html, mod: modifier || '', cat: cat };
-    if (target) entry.target = target;
     ORION.game.chronicle.unshift(entry);
     if (ORION.game.chronicle.length > MAX_CHRONICLE) {
       ORION.game.chronicle.length = MAX_CHRONICLE;
@@ -17135,15 +16181,10 @@ function pushChronicle(html, modifier, category, opts) {
   }
   const log = document.querySelector('[data-bind="chronicle"]');
   if (!log) return;
-  const li = document.createElement('li');
-  li.className = 'chronicle__entry' + (modifier ? ' chronicle__entry--' + modifier : '') +
-    (target ? ' chronicle__entry--clickable' : '');
-  if (target) {
-    li.setAttribute('data-chron-target', JSON.stringify(target));
-    li.setAttribute('role', 'button');
-    li.setAttribute('tabindex', '0');
-  }
-  li.innerHTML = html;
+  const tmp = document.createElement('ul');
+  tmp.innerHTML = chronicleEntryHtml(entry);
+  const li = tmp.firstChild;
+  if (!li) return;
   log.insertBefore(li, log.firstChild);
   while (log.children.length > MAX_CHRONICLE) log.removeChild(log.lastChild);
 }
@@ -17165,15 +16206,17 @@ function restoreChronicleDom(game) {
 
 /* HTML di una singola voce di cronaca (cliccabile se ha `target`).
    Centralizzato perché usato da restoreChronicleDom + renderLeftPanel +
-   (indirettamente, via createElement) pushChronicle DOM insert. */
+   pushChronicle DOM insert. Il testo è generato dai dati (D2c). */
 function chronicleEntryHtml(e) {
   if (!e) return '';
   const mod = e.mod ? ' chronicle__entry--' + e.mod : '';
   const t = e.target;
-  if (!t) return '<li class="chronicle__entry' + mod + '">' + e.html + '</li>';
+  /* D2c: il testo si genera qui, dai dati della voce. */
+  const html = ORION.chronicleText.html(e, ORION.game);
+  if (!t) return '<li class="chronicle__entry' + mod + '">' + html + '</li>';
   const tAttr = JSON.stringify(t).replace(/"/g, '&quot;');
   return '<li class="chronicle__entry chronicle__entry--clickable' + mod +
-    '" role="button" tabindex="0" data-chron-target="' + tAttr + '">' + e.html + '</li>';
+    '" role="button" tabindex="0" data-chron-target="' + tAttr + '">' + html + '</li>';
 }
 
 /* ---------------------------------------------------------------------

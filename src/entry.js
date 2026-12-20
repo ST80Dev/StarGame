@@ -62,6 +62,7 @@ import '../js/time.js';
 import '../js/app-loop.js';
 import '../js/cloud.js';
 import '../js/journal.js';
+import '../js/chronicle-text.js';
 import '../js/save.js';
 import '../js/tutorial.js';
 import '../js/newgame.js';

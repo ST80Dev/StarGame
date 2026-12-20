@@ -149,6 +149,7 @@
       const k = STATE_FIELDS[i][0];
       if (payload[k] !== undefined) game[k] = clone(payload[k]);
     }
+    game.chronicle = capChronicle(game.chronicle);
     if (Array.isArray(payload.discovery) && game.state &&
         payload.discovery.length === game.state.discovery.length) {
       game.state.discovery = payload.discovery.slice();
@@ -156,10 +157,14 @@
     return game;
   }
 
+  /* Cronaca a dati (passo D2c): nel save solo voci { kind, impulso, cat,
+     mod, data, snap?, target? } — il testo si genera a schermo
+     (js/chronicle-text.js). Le voci HTML pre-D2c (`{ html, mod, cat }`) e
+     quelle senza `data` si scartano: niente conversione (decisione utente). */
+  function isDataEntry(e) { return ORION.chronicleText.isDataEntry(e); }
   function capChronicle(arr) {
     if (!Array.isArray(arr)) return [];
-    if (arr.length <= CHRONICLE_CAP) return arr.slice();
-    return arr.slice(0, CHRONICLE_CAP);
+    return arr.filter(isDataEntry).slice(0, CHRONICLE_CAP);
   }
 
   /* Verifica se un payload può essere caricato dalla versione corrente. */
