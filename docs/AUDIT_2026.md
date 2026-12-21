@@ -273,6 +273,10 @@ Passo D2b — azioni del giocatore in `js/commands.js` (2026-12-20, PR su `claud
   usa `civ` invece di `c` → ReferenceError dentro il tick. Riprodotto headless: l'Impulso si interrompe dopo aver già
   messo la relazione in guerra e tolto il preavviso, ma prima di reputazione, trattato di passaggio ed eventi in
   cronaca. Il golden non passa da questo ramo.
+  **Corretto (2026-12-20, cambio di comportamento approvato):** `civ` → `c`; test di regressione in
+  `tests/diplomacy-betrayal.test.mjs` (guerra, −`REP_ON_BREAK_ALLIANCE`, trattato rotto, eventi
+  `diplo-passage-broken`/`diplo-betrayed`/`diplo-war`, tick e batch completi) + controllo statico
+  (`tests/free-identifiers.cjs`): nessun `js/*.js` usa un nome locale fuori dal suo scope. Nessun altro caso trovato.
 - Test: 7 casi nuovi in `tests/sim.test.mjs` (ok, rifiutato con `reason`, stato serializzato identico dopo il
   rifiuto, per colonize/payTribute/assembleColonialFleet/renameFleet; un test vieta `fleet.name =` e il
   ricalcolo `stockHome.x >=` in main.js). Golden invariato; smoke `--strict` verde a 1920×1080 e 1024×768; prova a

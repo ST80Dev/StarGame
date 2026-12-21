@@ -860,7 +860,7 @@
           c.allianceSince = null;
           c.allianceWarning = null;
           ORION.relations.lowerDisposition(c, -30);
-          adjustReputation(game, CFG.REP_ON_BREAK_ALLIANCE, 'diplomacy', 'Tradimento di ' + (civ && civ.name ? civ.name : 'un alleato'));
+          adjustReputation(game, CFG.REP_ON_BREAK_ALLIANCE, 'diplomacy', 'Tradimento di ' + (c.name || 'un alleato'));
           breakPassageTreaty(game, c, events, 'betrayal');
           if (events) {
             events.push({ kind: 'diplo-betrayed', civId: c.id, civName: c.name,
