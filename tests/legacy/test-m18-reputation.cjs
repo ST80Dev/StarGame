@@ -85,8 +85,8 @@ console.log('\n— Test 4: attraversamento soglia emette UNA voce di cronaca');
   ORION.reputation.applyAndRecord(g, 'icg', +10, 'test', 'verso Tensione');  /* → 45, fascia 1 */
   const thresholdEvents = g.chronicle.filter(function (e) { return e.kind === 'icg-threshold'; });
   assert(thresholdEvents.length === 1, 'una sola voce icg-threshold emessa');
-  assert(thresholdEvents[0].direction === 'up', 'direzione = up');
-  assert(thresholdEvents[0].toBand === 'Tensione', 'fascia destinazione = Tensione');
+  assert(thresholdEvents[0].data.direction === 'up', 'direzione = up');
+  assert(thresholdEvents[0].data.toBand === 'Tensione', 'fascia destinazione = Tensione');
 
   ORION.reputation.applyAndRecord(g, 'icg', +2, 'test', 'dentro fascia');  /* → 47, ancora fascia 1 */
   const after = g.chronicle.filter(function (e) { return e.kind === 'icg-threshold'; });

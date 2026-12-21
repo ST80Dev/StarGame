@@ -201,16 +201,17 @@
     }
   }
 
-  /* Helper cronaca centralizzato (rispetta il pattern di module.js).
-     Push diretto su game.chronicle con kind + label; la categoria
-     'galaxy' è coerente con KIND_LABELS (registrato in main.js). */
+  /* Helper cronaca centralizzato: voce a dati (passo D2c) direttamente su
+     game.chronicle; il testo lo genera js/chronicle-text.js a schermo.
+     La categoria 'galaxy' è coerente con KIND_LABELS (main.js). */
   function emit(game, kind, payload) {
-    const entry = Object.assign({
+    const entry = {
       kind: kind,
+      impulso: game.timeImpulsi || 0,
       cat: 'galaxy',
       mod: 'reputation',
-      impulso: game.timeImpulsi || 0
-    }, payload || {});
+      data: Object.assign({}, payload || {})
+    };
     if (Array.isArray(game.chronicle)) {
       game.chronicle.unshift(entry);
       if (game.chronicle.length > 200) game.chronicle.length = 200;

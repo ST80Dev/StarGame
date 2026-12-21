@@ -610,13 +610,14 @@
       const planet = this.planet;
       const game = ORION.game;
       const chron = (game && game.chronicle) || [];
-      // Filtro semplice per nome pianeta (il payload chronicle è HTML).
+      // Filtro semplice per nome pianeta sul testo generato dai dati (D2c).
       const needle = planet.name;
       const matches = [];
+      const CT = ORION.chronicleText;
       /* game.chronicle è unshift-ato (entry 0 = più recente). */
       for (let i = 0; i < chron.length && matches.length < 3; i++) {
         const entry = chron[i];
-        const text = entry && entry.html ? entry.html : '';
+        const text = (entry && CT) ? CT.html(entry, game) : '';
         if (text.indexOf(needle) >= 0) matches.push(text);
       }
       let inner;
