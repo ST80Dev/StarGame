@@ -60,10 +60,21 @@ Pagina di stato per l'utente: artifact "Plancia Revisione 2026" (aggiornata dall
   tick/advance/advanceToNextEvent/nextEventImpulsi), id in `js/id-seq.js`, autosave in un punto solo dopo
   ogni avanzamento (~1,2 ms a scrittura, nessun raggruppamento). Resta: ~70 righe di ridisegni per vista in
   `runAdvance` (con D2d/D2e).
-- **D2b** comandi: colonizzazione, tributo d'assedio, rinomina flotta e il `canPay` locale di `main.js`
-  in `js/commands.js`.
-- **D2c** cronaca salvata come `{kind,data}`, testo generato solo a schermo (`chronicleEvent`, ~870 righe).
-  **Tocca il formato del save: prima chiedere all'utente se la cronaca delle partite in corso va convertita o persa.**
+- **D2b** ✅ #381 comandi `assembleColonialFleet`/`renameFleet`, `canPay` via `ORION.stock`, anteprime Colonizza
+  allineate a `commands.colonizeCost`, fix `render()` non definita.
+- **D2c** ✅ #386 cronaca salvata come dati `{kind,data,…}`, testo in `js/chronicle-text.js`; voci HTML vecchie
+  scartate (decisione utente); soglie reputazione/ICG con frase invece di "undefined".
+- **Fix** ✅ #384 tradimento IA (`civ`→`c` in `tickBetrayals`, interrompeva il batch di Impulsi) + controllo
+  statico degli identificatori fuori scope (`tests/free-identifiers.cjs`).
+- **UX** (analisi ✅ #385, `docs/UX_PERCORSI.md`) — ordine deciso con l'utente:
+  1. fix piccoli §6 (origine del compositore, Colonizza silenzioso, tag visibili, "Hangar di —", motivi
+     dei bottoni diplomatici, "✓ eq. 0/0");
+  2. comando `commands.dispatchNewFleet` + test;
+  3. D2e con la UI flotte in file propri e la finestra **"Manda qui"** (missione sulla meta → sorgenti per ETA,
+     non idonee in grigio col motivo → composizione proposta → "Parti"). **Equipaggi: proposti i più
+     esperti, ma il giocatore deve poter scegliere altri equipaggi dalla stessa finestra** (decisione utente);
+  4. bottoni missione su anomalie, sistemi e mappa di gruppo;
+  5. regola "motivo visibile accanto a ogni bottone disabilitato" in UI_GUIDE + controllo nello smoke.
 - **D2d** stato UI volatile (~55 proprietà appese a `ORION`) in un `ui/store`; preferenze da 4 chiavi
   `localStorage` a una.
 - **D2e** viste e pannelli in file propri: vista pianeta, dettaglio flotta (~1.680 righe), finestra salvataggi.
@@ -88,7 +99,7 @@ Pagina di stato per l'utente: artifact "Plancia Revisione 2026" (aggiornata dall
 - **F3** diplomazia: ritarare ultimatum, accomodamento, soccorso, vassalli.
 - **F4** chiusura M18 (reputazione/ICG). **F5** controspionaggio M19. **F6** UI e soglie di vittoria.
 
-**Ordine consigliato:** ~~Q1 → D2a~~ → D2b → D2c → D2d → D2e → E1–E3; S2 in parallelo a D2 solo se non tocca
+**Ordine consigliato:** ~~Q1 → D2a → D2b → D2c~~ → UX 1–2 → D2c → D2d → D2e → E1–E3; S2 in parallelo a D2 solo se non tocca
 gli stessi file; C2 e C3 quando c'è spazio; F1–F6 uno per volta con l'ok dell'utente.
 
 ## Come lanci una sessione figlia
