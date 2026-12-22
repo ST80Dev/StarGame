@@ -46,3 +46,4 @@ Teste **disegnate intere** pixel per pixel a 60×72, con luci, ombre e lineament
 - `teste/galleria.html`: `?m=gen&n=24&s=<seed>` ritratti generati; `?m=abiti&k=m1&v=0` tutti gli abiti su una testa. `teste/fronti.html` ed `esporta2.cjs` per le anteprime PNG (`teste/anteprime/`).
 - Decisioni dell'utente: niente vista di tre quarti (a 60×72 rende male); mascelle ammorbidite; attaccature dei capelli alte (fronte scoperta). Scartato il "tre quarti asciutto".
 - Aperto: inquadratura. Il busto occupa le ultime ~17 righe; rimpicciolire la testa del 10% darebbe più spazio agli abiti.
+- Prova di definizione (`teste/illustra.cjs <c1..c4> <pixel1|pixel2|illustra3> out.png`): stesso volume reso a 60×72, 120×144 (6 toni) e 180×216 (ombre continue). Anteprime in `teste/anteprime/stili/`. `scolpisci.cjs` ora esporta le sue funzioni e accetta `risoluzione(sc)`; la cottura normale resta a 60×72.

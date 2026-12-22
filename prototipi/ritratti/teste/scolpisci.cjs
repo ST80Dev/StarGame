@@ -4,7 +4,8 @@
 // Uso: node prototipi/ritratti/teste/scolpisci.cjs   → scrive basi.js accanto
 'use strict';
 const fs = require('fs'), path = require('path');
-const W = 60, H = 72;
+let W = 60, H = 72, SC = 1; // SC: fattore di risoluzione (1 = 60x72)
+function risoluzione(sc) { SC = sc; W = 60 * sc; H = 72 * sc; }
 
 // ---------- primitive SDF ----------
 const len = (x, y, z = 0) => Math.hypot(x, y, z);
@@ -457,7 +458,7 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
     for (let x = 0; x < W; x++) {
       let hits = 0; const acc = {}, cnt = {}; let zsum = 0, shadowN = 0;
       for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
-        const wx = x + (sx + .5) / SS - cx, wy = y + (sy + .5) / SS - cy;
+        const wx = (x + (sx + .5) / SS) / SC - cx, wy = (y + (sy + .5) / SS) / SC - cy;
         let z = 45, hit = null;
         for (let i = 0; i < 200; i++) { const d = sceneD([wx, wy, z]); if (d < .01) { hit = [wx, wy, z]; break; } z -= Math.max(d * .9, .02); if (z < -45) break; }
         if (!hit) continue;
@@ -571,6 +572,8 @@ function cuoci(nome) {
     if (fn(P).scar) L = L.map(r => r.replace(/[0-5k]/g, 's')); out.accessori[k + ':' + n] = L; }
   return out;
 }
+module.exports = { TESTE, HAIR, BEARD, OUTFIT, ACCESSORI, bake, headSDF, eyeOf, risoluzione, LIGHT, TH, len };
+if (require.main !== module) return;
 if (process.argv[2] === '--testa') { process.stdout.write(JSON.stringify(cuoci(process.argv[3]))); return; }
 // cottura in parallelo, una testa per processo
 const { execFile } = require('child_process');
