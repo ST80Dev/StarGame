@@ -1,0 +1,8 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Animali e robot</title>
+<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(5,200px);gap:6px}canvas{width:200px;height:240px;image-rendering:pixelated;display:block}</style></head>
+<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, g = document.getElementById('g');
+const L = [['a1', '#b08a5a', '#c89040'], ['a2', '#8a7a6a', '#7a5a34'], ['a3', '#5a7a48', '#c8a040'], ['a4', '#5a6a7a', '#c86a30'], ['a5', '#6a9a7a', '#c8a040'], ['r1', '#8c949e', '#60b0b8'], ['r2', '#a09078', '#d8a050'], ['a6', '#c8a878', '#6a9a50'], ['a7', '#6a5040', '#b07a3a']];
+for (const [k, pelle, iride] of L) { const kv = k + 'F', ab = B.abiti[kv + ':uniforme'];
+  g.append(testa(B.teste[kv], { pelle, iride, fem: false }, ab ? [{ rows: ab, pal: t_abitoDa('uniforme', 2) }] : [])); }
+</script></body></html>

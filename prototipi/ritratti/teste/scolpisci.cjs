@@ -22,7 +22,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 // ---------- teste (unità = pixel; y verso il basso; z verso chi guarda) ----------
 // occhi e bocca per testa: distanza, altezza, grandezza, inclinazione del taglio; altezza della bocca
-const eyeOf = P => { const r = P.eyeR ?? 3; return { x: P.eyeX ?? 5.5, y: P.eyeY ?? .2, z: 10.4 - (r - 3) * .6, r, tilt: P.tilt ?? .03 }; };
+const eyeOf = P => { const r = P.eyeR ?? 3; return { x: P.eyeX ?? 5.5, y: P.eyeY ?? .2, z: P.eyeZ ?? 10.4 - (r - 3) * .6, r, tilt: P.tilt ?? .03 }; };
 const mouthCurve = (P, ax, x = 0) => 13.15 + (P.mouthY || 0) - (P.smile || 0) * .12 * ax * ax - (P.crook || 0) * .09 * x * Math.abs(x) * .35;
 const HEAD_DEF = { smile: 0, cheekY: 3.6, cheekS: 1, hump: 0, lipW: 1, age: 0 };
 // tratti di specie dei quasi umani (tutti inventati): orecchie a punta, cranio alto, placche sulle tempie,
@@ -37,8 +37,123 @@ function specie(P) {
     ridge: p => (P.cheekRidge ? cap([Math.abs(p[0]), p[1], p[2]], [6.2, 3.2, 12.2], [11.6, 6.2, 7.8], 1.45) : 1e9),
   };
 }
+// ---------- animali e robot: teste inventate (nessuna specie o macchina di saghe note) ----------
+function sdBox(p, c, b, r) { const q = [Math.abs(p[0] - c[0]) - b[0], Math.abs(p[1] - c[1]) - b[1], Math.abs(p[2] - c[2]) - b[2]];
+  return len(Math.max(q[0], 0), Math.max(q[1], 0), Math.max(q[2], 0)) + Math.min(Math.max(q[0], q[1], q[2]), 0) - r; }
+function catena(p, pts, k) { let d = 1e9; for (const [c, r] of pts) d = smin(d, sph(p, c, r), k); return d; }  // forme affusolate (orecchie, becco)
+function palpebre(P, p) { const E = eyeOf(P), ax = Math.abs(p[0]), q = [ax, p[1], p[2]], ec = [E.x, E.y, E.z];
+  const u = smax(sph(q, ec, E.r + .35), (p[1] - ec[1]) - ((P.lidU ?? -1.4) + E.tilt * (ax - ec[0])), .45);
+  const l = smax(sph(q, ec, E.r + .2), -((p[1] - ec[1]) - (P.lidL ?? 1.5)), .45); return Math.min(u, l); }
+const seg2 = (p, a, b) => segD(Math.abs(p[0]), p[1], a[0], a[1], b[0], b[1]);
+const CREATURE = {
+  // felino: muso corto, guance larghe, cuscinetto del naso, orecchie a punta in alto
+  felino: { sdf: P => p => { const q = [Math.abs(p[0]), p[1], p[2]];
+      const g = P.guance ?? .7, mu = P.muso ?? 1, o = P.orecchie ?? 1;
+      let d = ell(p, [0, -5, -1], [13.4, 13, 14]);
+      d = smin(d, ell(q, [6, 6.6, 6.2], [7.2 * g, 6 * g, 6.5 * g]), 3);
+      d = smin(d, ell(p, [0, 8.6, 9.6 + (mu - 1) * 2], [5.2, 4, 4.6 * mu]), 3);
+      d = smin(d, ell(p, [0, 6.1, 13.4], [2.1, 1.3, 1.4]), .8);
+      d = smin(d, ell(p, [0, 12.8, 8.2], [3, 2, 3]), 2);
+      d = smin(d, catena(q, [[[9.2, -13.5, -1], 3.8 * o], [[9.2 + 1.6 * o, -13.5 - 4.5 * o, -1.6], 2.5 * o], [[9.2 + 2.7 * o, -13.5 - 8.1 * o, -2], 1.2 * o]], 2), 1.5);
+      return d; },
+    mat: (P, p, n) => { const ax = Math.abs(p[0]);
+      if (ell(p, [0, 6.1, 13.4], [2.3, 1.5, 1.6]) < .1 && p[2] > 13) return 'N';
+      if (p[2] > 8 && (seg2(p, [0, 7.4], [0, 9.2]) < .26 || seg2(p, [0, 9.2], [2.8, 10.2]) < .26)) return 'm';
+      if (ax > 8.6 && p[1] < -13 && p[2] > -1.2 && catena([ax, p[1], p[2]], [[[9.4, -14.5, -.6], 2.6], [[10.8, -18.4, -1.1], 1.6]], 1.5) < .3) return 'N';
+      if (p[1] < 2 && Math.abs(Math.sin(p[1] * .95 + ax * .22)) > .9 && ax > 3 && p[2] > 2) return 'M';      // strisce
+      return null; } },
+  // canino: muso lungo con tartufo, mascella, orecchie dritte arrotondate
+  canino: { sdf: P => p => { const q = [Math.abs(p[0]), p[1], p[2]];
+      const g = P.guance ?? .7, mu = P.muso ?? 1, o = P.orecchie ?? 1;
+      let d = ell(p, [0, -5, -1.5], [12.8, 12.5, 14]);
+      d = smin(d, ell(q, [5.6, 5, 5], [5.6 * g, 5 * g, 6 * g]), 2.5);
+      d = smin(d, ell(p, [0, 7.8, 11.2 + (mu - 1) * 3], [4.6 * (1.15 - mu * .15), 4, 7.4 * mu]), 3);
+      d = smin(d, ell(p, [0, 11.4, 9.4], [4, 2.2, 6]), 2);
+      d = smin(d, ell(p, [0, 6.5, 17.8 + (mu - 1) * 6], [1.9, 1.4, 1.5]), .8);
+      d = smin(d, catena(q, [[[8.6, -13, -1.5], 3.5 * o], [[8.6 + 1.6 * o, -13 - 5 * o, -2], 2.6 * o], [[8.6 + 2.4 * o, -13 - 8.4 * o, -2.4], 1.6 * o]], 2), 1.5);
+      return d; },
+    mat: (P, p, n) => { const ax = Math.abs(p[0]);
+      if (ell(p, [0, 6.5, 17.8 + ((P.muso ?? 1) - 1) * 6], [2.1, 1.6, 1.7]) < .1) return 'N';
+      if (p[2] > 9 && (seg2(p, [0, 8], [0, 10.4]) < .26 || seg2(p, [0, 10.4], [4.2, 10.9]) < .26)) return 'm';
+      if (p[2] > 4 && Math.hypot((ax - 5.2) / 1.4, (p[1] + 1.4) / 1.1) < 2.6 && Math.hypot((ax - 5.2) / 1.4, (p[1] + 1.4) / 1.1) > 1.9) return 'M';  // maschera intorno agli occhi
+      return null; } },
+  // rettile: testa bassa e larga, arcate, cresta sul capo, bocca lunga, squame
+  rettile: { sdf: P => p => { const q = [Math.abs(p[0]), p[1], p[2]];
+      let d = ell(p, [0, -4, -1], [12, 11, 14]);
+      d = smin(d, ell(p, [0, 4, 10], [8, 6, 9]), 4);
+      d = smin(d, ell(p, [0, 9, 6], [9.6, 4, 9]), 3);
+      d = smin(d, cap(q, [3, -3.6, 10.6], [9, -3, 7], 1.5), 1.5);
+      d = smin(d, cap(p, [0, -16, -2], [0, -9, 9.6], .9), 1.2);
+      return d; },
+    mat: (P, p, n) => { const ax = Math.abs(p[0]);
+      if (p[2] > 10 && Math.hypot(ax - 1.6, p[1] - 3.4) < .45) return 'n';
+      if (p[2] > 2 && Math.abs(p[1] - (9.6 - .03 * ax * ax)) < .3 && ax < 9) return 'm';
+      if (Math.sin(p[0] * 2.1) * Math.sin(p[1] * 2.1 + p[2]) > .82) return 'R';                                // squame
+      if (p[1] < -6 && ax < 6 && Math.abs(Math.sin(ax * 1.2)) > .92) return 'M';
+      return null; } },
+  // aviano: becco affusolato, piume a cresta, guance piumate
+  aviano: { sdf: P => p => { const q = [Math.abs(p[0]), p[1], p[2]];
+      let d = ell(p, [0, -4, -1], [12.5, 13, 13]);
+      d = smin(d, ell(q, [8, 4, 3], [5, 6, 6]), 3);
+      d = smin(d, catena(p, [[[0, 2.6, 12.6], 3.1], [[0, 5, 15.6], 2.1], [[0, 7.2, 18.3], 1]], 1.8), 1);
+      d = smin(d, catena(p, [[[0, 7.6, 12.8], 2], [[0, 9, 15.2], 1]], 1.2), .8);
+      for (const x of [-2.4, 0, 2.4]) d = smin(d, cap(p, [x, -16, 3], [x * 1.4, -22, -5], 1.4), 1.5);
+      return d; },
+    mat: (P, p, n) => { const ax = Math.abs(p[0]);
+      const beak = Math.min(catena(p, [[[0, 2.6, 12.6], 3.2], [[0, 5, 15.6], 2.2], [[0, 7.2, 18.3], 1.1]], 1.8), catena(p, [[[0, 7.6, 12.8], 2.1], [[0, 9, 15.2], 1.1]], 1.2));
+      if (beak < .15 && p[2] > 11) return Math.abs(p[1] - (7.6 + (p[2] - 13) * .2)) < .3 ? 'm' : 'z';
+      if (p[1] < -14 && Math.sin(p[0] * 2.6) > .6) return 'M';
+      if (p[1] > -1 && p[2] > 2 && Math.sin(p[1] * 1.6 + Math.abs(Math.sin(ax * .8)) * 2) > .88) return 'M';      // squame di piume
+      return null; } },
+  // anfibio: testa larga e piatta, occhi sporgenti in alto, bocca larga, macchie
+  anfibio: { sdf: P => p => { const q = [Math.abs(p[0]), p[1], p[2]];
+      let d = ell(p, [0, -1, 0], [15, 11.5, 13]);
+      d = smin(d, ell(q, [7.4, -7.4, 6.4], [4.2, 4, 4.2]), 2);
+      d = smin(d, ell(p, [0, 11.5, 4], [10.5, 4.5, 8]), 4);
+      return d; },
+    mat: (P, p, n) => { const ax = Math.abs(p[0]);
+      if (p[2] > 9 && Math.hypot(ax - 1.5, p[1] - 2.2) < .4) return 'n';
+      if (p[2] > 1 && Math.abs(p[1] - (8.6 - .025 * ax * ax)) < .3 && ax < 12) return 'm';
+      if (Math.sin(p[0] * .9 + 1) * Math.sin(p[1] * .8) * Math.sin(p[2] * .7 + 2) > .42) return 'M';             // macchie
+      return null; } },
+  // droide: testa a blocco arrotondato, fascia del visore con lenti, griglia della bocca, antenna
+  droide: { sdf: P => p => { const q = [Math.abs(p[0]), p[1], p[2]];
+      let d = sdBox(p, [0, -3.6, 0], [10.4, 12.4, 10.6], 3);
+      d = smax(d, -sdBox(p, [0, -1, 13], [10, 2.5, 2.4], .6), .4);
+      d = smin(d, ell(q, [13.4, -1, 0], [2, 3.6, 3.6]), .8);
+      d = Math.min(d, cap(p, [7.5, -18, -1], [9, -24, -1], .45), sph(p, [9, -24.4, -1], 1));
+      return d; },
+    mat: (P, p, n) => { const ax = Math.abs(p[0]);
+      if (sph(p, [9, -24.4, -1], 1.1) < .1) return 'z';
+      if (p[2] > 9 && ax < 4.4 && p[1] > 7 && p[1] < 12.4 && ((p[1] - 7) % 1.1 + 1.1) % 1.1 < .42) return 'm';
+      if (p[2] > 6 && (Math.abs(ax - 7.4) < .25 && p[1] > 3) || (p[2] > 2 && Math.abs(p[1] + 10.4) < .25)) return 'R';
+      if (ax > 11.6 && ell([ax, p[1], p[2]], [13.4, -1, 0], [2.2, 3.8, 3.8]) < .2) return 'M';
+      if (p[2] > 9 && Math.abs(p[1] + 1) < 2.6 && ax < 10.2) return 'N';
+      return null; } },
+  // robot: maschera facciale ovale, fessure degli occhi, piastra della mandibola, sfiati sulle guance
+  robot: { sdf: P => p => { const q = [Math.abs(p[0]), p[1], p[2]];
+      let d = ell(p, [0, -4.4, -1], [12.2, 14.2, 13]);
+      d = smin(d, sdBox(p, [0, 10.2, 2.4], [7.8, 4, 6.4], 2), 3.2);
+      d = smax(d, -sdBox(q, [5.4, -.6, 12.8], [3.2, .9, 2.6], .3), .3);
+      d = smin(d, ell(q, [12.4, 1, -1], [1.8, 4, 4]), .6);
+      return d; },
+    mat: (P, p, n) => { const ax = Math.abs(p[0]);
+      if (p[2] > 4 && Math.abs(p[1] - 6.2) < .25 && ax < 7.6) return 'R';
+      if (p[2] > 7 && ax > 6.5 && ax < 9.5 && p[1] > 3 && p[1] < 6 && ((p[1] - 3) % 1 + 1) % 1 < .38) return 'm';
+      if (p[2] > 6 && ax < .25 && p[1] < -3) return 'R';
+      if (p[2] > 6 && Math.abs(p[1] - 11.4) < .28 && ax < 4.4) return 'm';
+      if (ax > 11 && ell([ax, p[1], p[2]], [12.4, 1, -1], [2, 4.2, 4.2]) < .2) return 'M';
+      if ([[5.5, -9], [8.6, 9.6]].some(([x, y]) => Math.hypot(ax - x, p[1] - y) < .55) && p[2] > 3) return 'z';   // rivetti
+      return null; } },
+};
+const locale = P => { const S = P.sc ?? 1.22, DY = P.dy ?? 3.2; return p => [p[0] / S, (p[1] - DY) / S, p[2] / S]; };
+function creaturaSDF(P) { const f = CREATURE[P.kind].sdf(P), loc = locale(P), S = P.sc ?? 1.22;
+  const g = creaturaLoc(P, f); return p => g(loc(p)) * S; }
+function creaturaLoc(P, f) {
+  return p => { let d = smin(f(p), cap(p, [0, 14, -2.2], [0, 34, -3.2], P.neck || 7.8), 3); return smin(d, palpebre(P, p), .35); }; }
 function headSDF(P) {
   P = Object.assign({}, HEAD_DEF, P);
+  if (P.kind) return creaturaSDF(P);
   const EYE = eyeOf(P), mY = P.mouthY || 0, SPx = specie(P);
   return function (p) {
     const ax = Math.abs(p[0]), q = [ax, p[1], p[2]], pm = [p[0], p[1] - mY, p[2]], qm = [ax, p[1] - mY, p[2]];
@@ -72,7 +187,7 @@ function headSDF(P) {
     return smin(d, Math.min(lidU, lidL), .35);
   };
 }
-const eyeSDFof = P => { const E = eyeOf(P); return p => sph([Math.abs(p[0]), p[1], p[2]], [E.x, E.y, E.z], E.r); };
+const eyeSDFof = P => { const E = eyeOf(P), loc = P.kind ? locale(P) : (p => p), S = P.kind ? (P.sc ?? 1.22) : 1; return p => { const q = loc(p); return sph([Math.abs(q[0]), q[1], q[2]], [E.x, E.y, E.z], E.r) * S; }; };
 const lipSDF = (p, mY = 0) => { p = [p[0], p[1] - mY, p[2]]; return Math.min(ell(p, [0, 12.5, 12.4], [4.5, 1.45, 2.5]), ell(p, [0, 14.4, 11.6], [4.05, 1.85, 2.6])); };
 
 const UOMO = { fem: 0, skW: 14.4, faceW: 12.2, jawX: 5.2, jawR: 6.2, chinY: 17.4, chinR: 4.6, brow: 2.0, noseY: 7.5, noseZ: 0, noseW: 1.65, tipR: 2.2,
@@ -104,6 +219,18 @@ Object.assign(TESTE, {
   q4: f({ dome: 2.4, eyeR: 3.5, irisC: .66, pupC: .9, lidU: -1.6, tilt: -.15, faceW: 10.8, jawX: 3.6, jawR: 4.8, chinR: 3.2, chinY: 16.8, noseY: 6.8, tipR: 1.1, noseW: 1, alaX: 1.7, alaR: 1.2, lipW: .75, brow: 1.2, browTh: .5, earS: .8 }), // esile, occhi grandi
   q5: m({ plates: 1, marks: 0, eyeX: 5.6, browTh: .6, noseY: 7.6, tipR: 1.7, lipW: 1 }),                                                                     // placche sulle tempie
   q6: f({ marks: 1, eyeX: 5.6, eyeR: 3.05, noseY: 7, tipR: 1.5, lipU: .2, lipL: .35 }),                                                                      // segni sulla pelle
+});
+// animali e robot
+Object.assign(TESTE, {
+  a1: { kind: 'felino', fem: 0, guance: .72, eyeX: 5.6, eyeY: -1, eyeR: 3, eyeZ: 9.8, tilt: -.16, lidU: -1.3, lidL: 1.4, slit: 1, irisC: .55, neck: 6.6, skW: 13.4, earX: 13 },
+  a6: { kind: 'felino', fem: 0, guance: .5, muso: 1.25, orecchie: 1.2, eyeX: 5.4, eyeY: -1.2, eyeR: 2.8, eyeZ: 9.6, tilt: -.2, lidU: -1.2, lidL: 1.3, slit: 1, irisC: .55, neck: 6.2, skW: 13, earX: 13 },
+  a7: { kind: 'canino', fem: 0, guance: .5, muso: .8, orecchie: .75, eyeX: 5.4, eyeY: -1.4, eyeR: 2.8, eyeZ: 9.8, tilt: 0, lidU: -1.2, lidL: 1.4, irisC: .6, pupC: .9, neck: 7, skW: 12.8, earX: 12.5 },
+  a2: { kind: 'canino', fem: 0, eyeX: 5.2, eyeY: -1.6, eyeR: 2.7, eyeZ: 9.6, tilt: -.05, lidU: -1.3, lidL: 1.4, irisC: .6, pupC: .9, neck: 6.8, skW: 12.8, earX: 12.5 },
+  a3: { kind: 'rettile', fem: 0, eyeX: 6.8, eyeY: -1.2, eyeR: 2.8, eyeZ: 8.2, tilt: -.1, lidU: -.9, lidL: 1.2, slit: 1, irisC: .5, neck: 7.2, skW: 12, earX: 12 },
+  a4: { kind: 'aviano', fem: 0, eyeX: 6.3, eyeY: -1, eyeR: 3, eyeZ: 8.8, tilt: 0, lidU: -1.8, lidL: 1.7, irisC: .55, pupC: .88, neck: 6.2, skW: 12.5, earX: 12.5 },
+  a5: { kind: 'anfibio', fem: 0, eyeX: 7.4, eyeY: -7.6, eyeR: 3.1, eyeZ: 9.4, tilt: 0, lidU: -1.4, lidL: 1.7, irisC: .45, pupC: .9, neck: 7.6, skW: 15, earX: 14 },
+  r1: { kind: 'droide', fem: 0, eyeX: 5.2, eyeY: -1, eyeR: 2.1, eyeZ: 11.2, lidU: -5, lidL: 5, irisC: .2, pupC: .97, shiny: 1, neck: 4.6, skW: 13, earX: 13 },
+  r2: { kind: 'robot', fem: 0, eyeX: 5.4, eyeY: -.6, eyeR: 1.9, eyeZ: 11.4, lidU: -.7, lidL: .7, irisC: .2, pupC: .98, shiny: 1, neck: 5, skW: 12.2, earX: 12.4 },
 });
 const NASI = {
   m1: { noseY: 7.5, tipR: 1.85, tipW: 1 }, m2: { noseY: 8.1, tipR: 1.55, tipW: .9, noseW: 1.4 }, m3: { noseY: 7.3, tipR: 2.25, tipW: 1.08 },
@@ -470,7 +597,8 @@ const LIGHT = (() => { const a = [-.68, -.44, .6], n = len(...a); return a.map(v
 const rotY = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]]; };
 
 function bake(P, yaw, hairFn, outfitFn, opt = {}) {
-  const head = headSDF(P), hairO = hairFn ? hairFn(P) : null, hair = hairO && hairO.sdf, outfit = outfitFn ? outfitFn(P) : null;
+  const Pv = P.kind ? Object.assign({}, P, { neck: P.neck * (P.sc ?? 1.22) }) : P;   // gli abiti vedono il collo vero delle creature
+  const head = headSDF(P), hairO = hairFn ? hairFn(P) : null, hair = hairO && hairO.sdf, outfit = outfitFn ? outfitFn(Pv) : null;
   const cx = opt.cx ?? 30, cy = opt.cy ?? 24.5;
   const EYE = eyeOf(P), mY = P.mouthY || 0, eyeSDF = eyeSDFof(P);
   const parts = p => { const a = smin(head(p), bodySDF(p), 2.5), e = eyeSDF(p), h = hair ? hair(p) : 1e9, o = outfit ? outfit.sdf(p) : 1e9; return { a, e, h, o, d: Math.min(a, e, h, o) }; };
@@ -500,11 +628,16 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
         else if (mn === pr.o) { m = outfit.detail(p) || 'o'; sh += outfit.tex ? outfit.tex(p) : 0;
           if (outfit.shiny && m !== 'x') { const nl = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]; const rz = 2 * nl * n[2] - LIGHT[2]; sh = sh * .8 + .75 * Math.pow(Math.max(0, rz), 10) - .05; } }
         else if (mn === pr.e) {
-          const v = [p[0] - Math.sign(p[0]) * EYE.x, p[1] - EYE.y, p[2] - EYE.z], vl = len(...v);
+          const pe = P.kind ? locale(P)(p) : p;
+          const v = [pe[0] - Math.sign(pe[0]) * EYE.x, pe[1] - EYE.y, pe[2] - EYE.z], vl = len(...v);
           const c = (v[0] * gazeModel[0] + v[1] * gazeModel[1] + v[2] * gazeModel[2]) / vl;
           m = c > (P.pupC || .955) ? 'p' : c > (P.irisC || .8) ? 'i' : 'w';
+          if (P.slit && m !== 'w') m = Math.abs(v[0] / vl) < .14 && c > (P.irisC || .8) + .05 ? 'p' : 'i';     // pupilla a fessura
         } else {
           m = 's';
+          if (P.kind) { const pl = locale(P)(p), mm = pl[1] < 17 ? CREATURE[P.kind].mat(P, pl, n) : null; if (mm) m = mm;
+            if (P.shiny && m !== 'z') { const nl = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]; const rz = 2 * nl * n[2] - LIGHT[2]; sh = sh * .82 + .7 * Math.pow(Math.max(0, rz), 12) - .05; } }
+          else {
           { const sp = specie(P);
             if (sp.tusk(p) < .12) m = 'z';
             else if (sp.plate(p) < 0 && sp.plateGap(p)) m = 'R';                 // placche e creste: solo rilievo, il colore resta quello della pelle
@@ -524,6 +657,7 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
           }
           if (Math.abs(p[1] - mouthCurve(P, Math.abs(p[0]), p[0]) + .05) < .32 && Math.abs(p[0]) < 4.2 * (P.lipW || 1) * (1 + Math.max(0, P.smile || 0) * .12) && p[2] > 10) m = 'm';
           if (Math.hypot(Math.abs(p[0] - (P.noseDev || 0) * .4) - (P.alaX ?? 1.9) * .6, p[1] - (P.noseY + 1.75 - (P.upturn || 0) * .5)) < .5 + (P.upturn || 0) * .2 + ((P.alaR ?? 1.25) - 1.25) * .25 && n[1] > .25 - (P.upturn || 0) * .2) m = 'n';
+          }
           // ombra portata dei capelli sulla pelle
           if (hair) { let t = .6, s = 0; for (let i = 0; i < 40; i++) { const q = [hit[0] + LIGHT[0] * t, hit[1] + LIGHT[1] * t, hit[2] + LIGHT[2] * t]; const d = hairOnly(q); if (d < .02) { s = 1; break; } t += Math.max(d, .1); if (t > 12) break; } if (s) shadowN++; }
         }
@@ -629,13 +763,13 @@ function disegnaBocca(rows, P) {
 function cuoci(nome) {
   const P = TESTE[nome], out = { teste: {}, capelli: {}, barbe: {}, abiti: {} }, k = nome + 'F', cx = 30;
   const B = layers(bake(P, 0, null, null, { cx }));
-  out.teste[k] = ritocca(disegnaBocca(B.base, P), RITOCCHI[k]);
-  for (const [e, sm] of [['sorriso', .5], ['serio', -.3]]) { const Pe = Object.assign({}, P, { smile: sm }); out.teste[k + ':' + e] = disegnaBocca(layers(bake(Pe, 0, null, null, { cx })).base, Pe); }
+  out.teste[k] = ritocca(P.kind ? B.base : disegnaBocca(B.base, P), RITOCCHI[k]);
+  if (!P.kind) for (const [e, sm] of [['sorriso', .5], ['serio', -.3]]) { const Pe = Object.assign({}, P, { smile: sm }); out.teste[k + ':' + e] = disegnaBocca(layers(bake(Pe, 0, null, null, { cx })).base, Pe); }
   if (process.env.SOLO_TESTE) return out;
-  if (process.env.SOLO_CAPELLI) { for (const h of (P.dome ? [] : P.fem ? HAIR_F : HAIR_M)) out.capelli[k + ':' + h] = layers(bake(P, 0, HAIR[h], null, { cx })).hair; return out; }
+  if (process.env.SOLO_CAPELLI) { for (const h of (P.dome || P.kind ? [] : P.fem ? HAIR_F : HAIR_M)) out.capelli[k + ':' + h] = layers(bake(P, 0, HAIR[h], null, { cx })).hair; return out; }
   if (process.env.SOLO_ABITI) { for (const o of process.env.SOLO_ABITI.split(',')) out.abiti[k + ':' + o] = layers(bake(P, 0, null, OUTFIT[o], { cx, y0: 40 * SC })).cloth; return out; }
-  for (const h of (P.dome ? [] : P.fem ? HAIR_F : HAIR_M)) out.capelli[k + ':' + h] = layers(bake(P, 0, HAIR[h], null, { cx })).hair;
-  if (!P.fem) for (const [b, fn] of Object.entries(BEARD)) { let L = layers(bake(P, 0, fn, null, { cx })).hair;
+  for (const h of (P.dome || P.kind ? [] : P.fem ? HAIR_F : HAIR_M)) out.capelli[k + ':' + h] = layers(bake(P, 0, HAIR[h], null, { cx })).hair;
+  if (!P.fem && !P.kind) for (const [b, fn] of Object.entries(BEARD)) { let L = layers(bake(P, 0, fn, null, { cx })).hair;
     if (fn(P).ombra) L = L.map(r => r.replace(/[0-5k]/g, 's')); else L = sfuma(L, B.base); out.barbe[k + ':' + b] = L; }
   for (const o of Object.keys(OUTFIT)) out.abiti[k + ':' + o] = layers(bake(P, 0, null, OUTFIT[o], { cx, y0: 40 * SC })).cloth;
   out.accessori = {};

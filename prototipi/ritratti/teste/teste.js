@@ -143,26 +143,37 @@ const T_ACCESSORI = { auricolare: ['#2e3036', '#6ac0c8', '#a8acb0'], visore: ['#
 const T_PELLE_QUASI = ['#8aa0a8', '#9aa8b8', '#a8b0c0', '#7a8a5a', '#8a9a6a', '#a89ab0', '#b09a84', '#c8b4a8', '#7a8a9a', '#9a8a7a'];
 
 const T_QUASI = { q1: 'f', q2: 'm', q3: 'm', q4: 'f', q5: 'm', q6: 'f' };
+/* animali e robot: colori naturali del pelo, della pelle o del metallo; occhi e lenti */
+const T_ANIMALI = { a1: ['#b08a5a', '#c8a878', '#8a7a6a', '#d8c8b0', '#a86a3a', '#6a5a4a'], a2: ['#8a7a6a', '#b09070', '#5a4c42', '#c8b8a0', '#6a5040', '#9a8c7a'],
+  a3: ['#5a7a48', '#7a6a3a', '#4a6a6a', '#8a8a5a', '#6a4a4a'], a4: ['#5a6a7a', '#8a5a3a', '#3a5a5a', '#9a4a3a', '#d8d0c0', '#4a4a6a'], a5: ['#6a9a7a', '#8aa05a', '#5a8a9a', '#a08a5a', '#7a6a9a'],
+  a6: ['#c8a878', '#8a7a6a', '#a86a3a', '#d8ccb8', '#5a4c42'], a7: ['#6a5040', '#b09070', '#9a8c7a', '#c8b8a0', '#4a3a30'] };
+const T_IRIDE_ANIMALI = ['#c89040', '#a0a040', '#6a9a50', '#c86a30', '#b07a3a'];
+const T_ROBOT = { r1: ['#8c949e', '#a09078', '#6e747c', '#b0b4b8', '#7a6a5a'], r2: ['#a09078', '#8c949e', '#9a8a6a', '#6e747c', '#b8b0a0'] };
+const T_LENTI = ['#60b0b8', '#d8a050', '#c86050', '#a0c070', '#9a90d0'];
 /* opt: { specie:'umano'|'quasi', sesso:'m'|'f', abito }. Solo vista frontale. Ritorna { canvas, scelta } */
 function ritratto(seed, opt = {}) {
   const B = TESTE_BASI, r = t_rng('ritratto|' + seed);
-  const specie = opt.specie || (r() < .3 ? 'quasi' : 'umano'), quasi = specie === 'quasi';
-  const testaId = quasi ? t_pick(r, Object.keys(T_QUASI).filter(q => !opt.sesso || T_QUASI[q] === opt.sesso)) : (opt.sesso || (r() < .5 ? 'm' : 'f')) + (1 + Math.floor(r() * 6));
-  const sesso = quasi ? T_QUASI[testaId] : testaId[0], kv = testaId + 'F', anz = !!T_ANZIANI[testaId];
-  const pelle = quasi ? t_pick(r, T_PELLE_QUASI) : t_pick(r, T_PELLE), iride = t_pick(r, T_IRIDE), segni = null;
+  const specie = opt.specie || t_wpick(r, [['umano', 5], ['quasi', 2], ['animale', 2], ['robot', 1]]), quasi = specie === 'quasi', bestia = specie === 'animale' || specie === 'robot';
+  const testaId = quasi ? t_pick(r, Object.keys(T_QUASI).filter(q => !opt.sesso || T_QUASI[q] === opt.sesso))
+    : specie === 'animale' ? t_pick(r, Object.keys(T_ANIMALI)) : specie === 'robot' ? t_pick(r, Object.keys(T_ROBOT))
+    : (opt.sesso || (r() < .5 ? 'm' : 'f')) + (1 + Math.floor(r() * 6));
+  const sesso = quasi ? T_QUASI[testaId] : bestia ? (r() < .5 ? 'm' : 'f') : testaId[0], kv = testaId + 'F', anz = !!T_ANZIANI[testaId];
+  const pelle = quasi ? t_pick(r, T_PELLE_QUASI) : specie === 'animale' ? t_pick(r, T_ANIMALI[testaId]) : specie === 'robot' ? t_pick(r, T_ROBOT[testaId]) : t_pick(r, T_PELLE);
+  const iride = specie === 'animale' ? t_pick(r, T_IRIDE_ANIMALI) : specie === 'robot' ? t_pick(r, T_LENTI) : t_pick(r, T_IRIDE), segni = null;
   const capelli = anz && r() < .75 ? t_pick(r, T_GRIGI) : t_pick(r, T_CAPELLI);
-  const stile = sesso === 'm' ? t_wpick(r, [['corti', 3], ['rasati', 2], ['ricci', 2], ['coda', 1], [null, anz ? 2 : .6]])
+  const stile = bestia ? null : sesso === 'm' ? t_wpick(r, [['corti', 3], ['rasati', 2], ['ricci', 2], ['coda', 1], [null, anz ? 2 : .6]])
                               : t_wpick(r, [['lunghi', 3], ['caschetto', 2], ['raccolti', 2], ['cortif', 2]]);
-  const barba = sesso === 'm' && !quasi && r() < .45 ? t_wpick(r, [['piena', 2], ['corta', 2], ['baffi', 1], ['pizzetto', 1]]) : null;
+  const barba = sesso === 'm' && !quasi && !bestia && r() < .45 ? t_wpick(r, [['piena', 2], ['corta', 2], ['baffi', 1], ['pizzetto', 1]]) : null;
   const abito = opt.abito || t_wpick(r, T_SCELTA_ABITI[sesso]), variante = Math.floor(r() * 8);
   const palCap = stile === 'rasati' ? t_strato(t_hexOf(T_MIX(T_HEX(capelli), T_HEX(pelle), .45))) : t_strato(capelli);
-  const strati = [{ rows: B.abiti[kv + ':' + abito], pal: t_abitoDa(abito, variante) }];
+  const nudo = specie === 'robot' && r() < .35;      // un robot su tre senza abito: si vede la scocca
+  const strati = nudo ? [] : [{ rows: B.abiti[kv + ':' + abito], pal: t_abitoDa(abito, variante) }];
   if (barba) strati.push({ rows: B.barbe[kv + ':' + barba], pal: t_strato(capelli) });
   if (stile && B.capelli[kv + ':' + stile]) strati.push({ rows: B.capelli[kv + ':' + stile], pal: palCap });
   const acc = r() < .28 ? t_wpick(r, [['auricolare', 3], ['cicatrice', 2], ['impianto', 1.5], ['visore', 1]]) : null;
   if (acc && B.accessori && B.accessori[kv + ':' + acc]) { const c = T_ACCESSORI[acc];
     strati.push({ rows: B.accessori[kv + ':' + acc], pal: c ? t_abito(c[0], { seconda: c[1], metallo: c[2], mostrina: [c[1], c[1]] }) : {} }); }
-  const espr = opt.espressione || t_wpick(r, [['neutra', 4], ['sorriso', 3], ['serio', 1.5]]);
-  const canvas = testa(B.teste[kv + ':' + espr] || t_espressione(B.teste[kv], espr), { pelle, iride, fem: sesso === 'f', capelli, segni }, strati);
+  const espr = bestia ? 'neutra' : opt.espressione || t_wpick(r, [['neutra', 4], ['sorriso', 3], ['serio', 1.5]]);
+  const canvas = testa(bestia ? B.teste[kv] : B.teste[kv + ':' + espr] || t_espressione(B.teste[kv], espr), { pelle, iride, fem: sesso === 'f', capelli, segni }, strati);
   return { canvas, scelta: { specie, testa: testaId, stile: stile || 'calvo', barba, abito, variante, accessorio: acc, espressione: espr } };
 }
