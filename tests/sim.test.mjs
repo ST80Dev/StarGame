@@ -661,3 +661,54 @@ describe('etichette della mappa galassia: sprite robusti', () => {
     }
   });
 });
+
+describe('origine proposta del compositore (UX_PERCORSI §6.2)', () => {
+  function setup() {
+    const { O, game } = fresh('origin-rank');
+    const F = O.fleet;
+    const H = Number(String(game.homePlanetKey).split(':')[0]);
+    let N = null;
+    for (let i = 0; i < game.galaxy.systems.length && N == null; i++) {
+      const p = i !== H ? F.computePath(game.galaxy, H, i) : null;
+      if (p && p.length === 2) N = i;
+    }
+    expect(N).not.toBe(null);
+    const crew = n => ({ explorer: Array.from({ length: n }, (_, i) => ({ id: 'c' + i, xp: 0 })) });
+    const cols = {
+      far: { key: H + ':zz', col: { ships: { estrattore: 1 }, crews: crew(2) } },
+      near: { key: N + ':zz', col: { ships: { caccia: 2 }, crews: crew(2) } },
+      empty: { key: N + ':zy', col: { ships: { caccia: 1 }, crews: crew(0) } }
+    };
+    Object.keys(cols).forEach(k => { game.colonies[cols[k].key] = cols[k].col; });
+    const keys = [cols.empty.key, cols.near.key, cols.far.key];
+    return { O, game, N, H, cols, keys };
+  }
+
+  it('prima la colonia che può fare la missione, anche se più lontana', () => {
+    const { O, game, N, cols, keys } = setup();
+    const r = O.fleet.rankOriginColonies(game, keys, N, { mission: 'extract' });
+    expect(r[0].key).toBe(cols.far.key);
+    expect(r[0].tier).toBe(2);
+    expect(r[0].hops).toBe(1);
+    expect(r[1].key).toBe(cols.near.key);
+    expect(r[r.length - 1].key).toBe(cols.empty.key);   // navi senza equipaggio → in fondo
+  });
+
+  it('a parità di capacità vince la più vicina alla meta', () => {
+    const { O, game, N, cols, keys } = setup();
+    const r = O.fleet.rankOriginColonies(game, keys, N, { mission: 'move' });
+    expect(r[0].key).toBe(cols.near.key);
+    expect(r[0].hops).toBe(0);
+    const att = O.fleet.rankOriginColonies(game, keys, N, { mission: 'attack' });
+    expect(att[0].key).toBe(cols.near.key);              // solo i caccia hanno fuoco
+  });
+
+  it('gate forzato a null (reliquie) e funzione pura: stato invariato', () => {
+    const { O, game, N, cols, keys } = setup();
+    const before = JSON.stringify(game.colonies);
+    const r = O.fleet.rankOriginColonies(game, keys, N, { mission: 'extract', gate: null });
+    expect(r[0].key).toBe(cols.near.key);
+    expect(JSON.stringify(game.colonies)).toBe(before);
+    expect(O.fleet.rankOriginColonies(game, [], N, {})).toEqual([]);
+  });
+});

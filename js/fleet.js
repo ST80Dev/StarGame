@@ -3417,6 +3417,66 @@
     return out;
   }
 
+  /* rankOriginColonies — origine proposta dal compositore "Nuova flotta"
+     (docs/UX_PERCORSI.md §6.2). Funzione PURA, sola lettura: ordina le
+     colonie candidate (chiavi "sys:body") per
+       1) capacità: 2 = ha a terra una nave che soddisfa il requisito della
+          missione (gate di actionsFor) con l'equipaggio per guidarla;
+          1 = ha almeno una nave guidabile con gli equipaggi a terra;
+          0 = niente di utilizzabile;
+       2) vicinanza alla meta: salti BFS (irraggiungibile in fondo), poi
+          distanza euclidea, poi chiave (ordine deterministico).
+     opts.mission: id missione ('extract'|'colonize'|'attack'|…) → gate;
+     opts.gate lo forza (null = nessun requisito, es. reliquie).
+     Ritorna [{ key, tier, hops, dist }] ordinato: [0] è la proposta. */
+  const MISSION_GATE = { extract: 'estrattore', colonize: 'coloniale', attack: 'fuoco', 'defend-ally': 'fuoco' };
+  function shipMeetsGate(kind, gate) {
+    if (gate === 'estrattore') return kind === 'estrattore' || kind === 'explorer';
+    if (gate === 'coloniale') return kind === 'coloniale';
+    if (gate === 'fuoco') { const c = CLASSES[kind]; return !!(c && (c.fp || 0) > 0); }
+    return true;
+  }
+  function rankOriginColonies(game, keys, destSysId, opts) {
+    opts = opts || {};
+    const gate = ('gate' in opts) ? opts.gate : (MISSION_GATE[opts.mission] || null);
+    const galaxy = game && game.galaxy;
+    const systems = (galaxy && galaxy.systems) || [];
+    const D = systems[destSysId];
+    const rows = (keys || []).map(function (key) {
+      const col = game && game.colonies ? game.colonies[key] : null;
+      const sid = Number(String(key).split(':')[0]);
+      const crewN = (col && col.crews && Array.isArray(col.crews.explorer)) ? col.crews.explorer.length : 0;
+      let usable = false, gateOk = false;
+      const ships = (col && col.ships) || {};
+      Object.keys(ships).forEach(function (kind) {
+        const cls = CLASSES[kind];
+        if (!cls || !((ships[kind] || 0) > 0) || (cls.crew || 0) > crewN) return;
+        usable = true;
+        if (shipMeetsGate(kind, gate)) gateOk = true;
+      });
+      const tier = gateOk ? 2 : (usable ? 1 : 0);
+      let hops = Infinity;
+      if (destSysId != null && galaxy) {
+        if (sid === destSysId) hops = 0;
+        else { const p = computePath(galaxy, sid, destSysId); if (p) hops = p.length - 1; }
+      }
+      const S = systems[sid];
+      let dist = Infinity;
+      if (S && D) {
+        const dx = (S.x || 0) - (D.x || 0), dy = (S.y || 0) - (D.y || 0), dz = (S.z || 0) - (D.z || 0);
+        dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      }
+      return { key: key, tier: tier, hops: hops, dist: dist };
+    });
+    rows.sort(function (a, b) {
+      if (a.tier !== b.tier) return b.tier - a.tier;
+      if (a.hops !== b.hops) return a.hops - b.hops;
+      if (a.dist !== b.dist) return a.dist - b.dist;
+      return a.key < b.key ? -1 : (a.key > b.key ? 1 : 0);
+    });
+    return rows;
+  }
+
   /* ------------------------------------------------------------------
      Stadio 1.4 — Coda comandi (fleet.queue). Step accodati manualmente
      che si applicano uno alla volta quando la flotta è "settled" (idle).
@@ -3538,6 +3598,7 @@
     classList: classList,
     getClass: getClass,
     computePath: computePath,
+    rankOriginColonies: rankOriginColonies,
     computeVisiblePath: computeVisiblePath,
     visibleDestinations: visibleDestinations,
     buildChainedRoute: buildChainedRoute,
