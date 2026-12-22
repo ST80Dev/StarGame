@@ -36,6 +36,9 @@ function t_palette(o) {
     a: lip[1], b: lip[2], c: lip[3], d: lip[4], m: T_MIX(lip[5], sk.k, .6) };
   for (let k = 0; k < 6; k++) P[k] = sk[k];
   const hr = t_ramp(o.capelli || '#3e2a1d'); P.f = T_MIX(hr[3], sk[3], .25); P.F = T_MIX(hr[5], sk[5], .2);
+  // segni e placche di specie, zanne
+  const sg = o.segni ? T_HEX(o.segni) : T_MUL(sk[2], [.7, .62, .66]); P.M = T_MIX(sg, sk[1], .25); P.N = T_MUL(sg, [.78, .74, .78]);
+  P.z = [226, 216, 190]; P.Z = [176, 164, 136];
   return P;
 }
 function t_strato(hex, extra = {}) { const r = t_ramp(hex, { hiAmt: .26 }); const P = { k: r.k }; for (let k = 0; k < 6; k++) P[k] = r[k]; return Object.assign(P, extra); }
@@ -132,25 +135,30 @@ const T_SCELTA_ABITI = {
 };
 /* accessori: colori [scuro, lente o luce, metallo] */
 const T_ACCESSORI = { auricolare: ['#2e3036', '#6ac0c8', '#a8acb0'], visore: ['#24262c', '#5a8a9a', '#a8acb0'], impianto: ['#5a5e66', '#c86a4a', '#b8bcc2'], cicatrice: null };
-/* opt: { sesso:'m'|'f', abito }. Solo vista frontale. Ritorna { canvas, scelta } */
+/* quasi umani: pelli e segni non umani, toni naturali e smorzati */
+const T_PELLE_QUASI = ['#8aa0a8', '#9aa8b8', '#a8b0c0', '#7a8a5a', '#8a9a6a', '#a89ab0', '#b09a84', '#c8b4a8', '#7a8a9a', '#9a8a7a'];
+const T_SEGNI = ['#3a4a6a', '#6a5040', '#4a3a5a', '#3a5a4a', '#6a3a3a'];
+const T_QUASI = { q1: 'f', q2: 'm', q3: 'm', q4: 'f', q5: 'm', q6: 'f' };
+/* opt: { specie:'umano'|'quasi', sesso:'m'|'f', abito }. Solo vista frontale. Ritorna { canvas, scelta } */
 function ritratto(seed, opt = {}) {
   const B = TESTE_BASI, r = t_rng('ritratto|' + seed);
-  const sesso = opt.sesso || (r() < .5 ? 'm' : 'f');
-  const testaId = sesso + (1 + Math.floor(r() * 6)), kv = testaId + 'F', anz = !!T_ANZIANI[testaId];
-  const pelle = t_pick(r, T_PELLE), iride = t_pick(r, T_IRIDE);
+  const specie = opt.specie || (r() < .3 ? 'quasi' : 'umano'), quasi = specie === 'quasi';
+  const testaId = quasi ? t_pick(r, Object.keys(T_QUASI).filter(q => !opt.sesso || T_QUASI[q] === opt.sesso)) : (opt.sesso || (r() < .5 ? 'm' : 'f')) + (1 + Math.floor(r() * 6));
+  const sesso = quasi ? T_QUASI[testaId] : testaId[0], kv = testaId + 'F', anz = !!T_ANZIANI[testaId];
+  const pelle = quasi ? t_pick(r, T_PELLE_QUASI) : t_pick(r, T_PELLE), iride = t_pick(r, T_IRIDE), segni = quasi ? t_pick(r, T_SEGNI) : null;
   const capelli = anz && r() < .75 ? t_pick(r, T_GRIGI) : t_pick(r, T_CAPELLI);
   const stile = sesso === 'm' ? t_wpick(r, [['corti', 3], ['rasati', 2], ['ricci', 2], ['coda', 1], [null, anz ? 2 : .6]])
                               : t_wpick(r, [['lunghi', 3], ['caschetto', 2], ['raccolti', 2], ['cortif', 2]]);
-  const barba = sesso === 'm' && r() < .45 ? t_wpick(r, [['piena', 2], ['corta', 2], ['baffi', 1], ['pizzetto', 1]]) : null;
+  const barba = sesso === 'm' && !quasi && r() < .45 ? t_wpick(r, [['piena', 2], ['corta', 2], ['baffi', 1], ['pizzetto', 1]]) : null;
   const abito = opt.abito || t_wpick(r, T_SCELTA_ABITI[sesso]), variante = Math.floor(r() * 8);
   const palCap = stile === 'rasati' ? t_strato(t_hexOf(T_MIX(T_HEX(capelli), T_HEX(pelle), .45))) : t_strato(capelli);
   const strati = [{ rows: B.abiti[kv + ':' + abito], pal: t_abitoDa(abito, variante) }];
   if (barba) strati.push({ rows: B.barbe[kv + ':' + barba], pal: t_strato(capelli) });
-  if (stile) strati.push({ rows: B.capelli[kv + ':' + stile], pal: palCap });
+  if (stile && B.capelli[kv + ':' + stile]) strati.push({ rows: B.capelli[kv + ':' + stile], pal: palCap });
   const acc = r() < .28 ? t_wpick(r, [['auricolare', 3], ['cicatrice', 2], ['impianto', 1.5], ['visore', 1]]) : null;
   if (acc && B.accessori && B.accessori[kv + ':' + acc]) { const c = T_ACCESSORI[acc];
     strati.push({ rows: B.accessori[kv + ':' + acc], pal: c ? t_abito(c[0], { seconda: c[1], metallo: c[2], mostrina: [c[1], c[1]] }) : {} }); }
   const espr = opt.espressione || t_wpick(r, [['neutra', 4], ['sorriso', 3], ['serio', 1.5]]);
-  const canvas = testa(B.teste[kv + ':' + espr] || t_espressione(B.teste[kv], espr), { pelle, iride, fem: sesso === 'f', capelli }, strati);
-  return { canvas, scelta: { testa: testaId, stile: stile || 'calvo', barba, abito, variante, accessorio: acc, espressione: espr } };
+  const canvas = testa(B.teste[kv + ':' + espr] || t_espressione(B.teste[kv], espr), { pelle, iride, fem: sesso === 'f', capelli, segni }, strati);
+  return { canvas, scelta: { specie, testa: testaId, stile: stile || 'calvo', barba, abito, variante, accessorio: acc, espressione: espr } };
 }

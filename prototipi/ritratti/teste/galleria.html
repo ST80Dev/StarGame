@@ -6,5 +6,5 @@ const B = TESTE_BASI, q = new URLSearchParams(location.search), g = document.get
 if (modo === 'abiti') { const k = q.get('k') || 'm1', kv = k + 'F', f = k[0] === 'f', v = +(q.get('v') || 0), hc = T_CAPELLI[2];
   for (const o of Object.keys(T_ABITI)) g.append(testa(B.teste[kv], { pelle: T_PELLE[2], iride: T_IRIDE[0], fem: f, capelli: hc },
     [{ rows: B.abiti[kv + ':' + o], pal: t_abitoDa(o, v) }, { rows: B.capelli[kv + ':' + (f ? 'raccolti' : 'corti')], pal: t_strato(hc) }])); }
-else for (let i = 0; i < +(q.get('n') || 24); i++) g.append(ritratto((q.get('s') || 'g') + i).canvas);
+else for (let i = 0; i < +(q.get('n') || 24); i++) g.append(ritratto((q.get('s') || 'g') + i, { specie: q.get('sp') || undefined }).canvas);
 </script></body></html>

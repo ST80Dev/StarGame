@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Quasi umani</title>
+<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(3,240px);gap:6px}canvas{width:240px;height:288px;image-rendering:pixelated;display:block}</style></head>
+<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, g = document.getElementById('g'), A = B.abiti;
+const L = [['q1', '#c8b4a8', null, '#b8a0c8'], ['q2', '#8aa0a8', null, '#3a4a5a'], ['q3', '#7a8a5a', null, '#4a5a3a'], ['q4', '#a8b0c0', null, '#6a7a9a'], ['q5', '#b09a84', '#6a5040', '#8a6a4a'], ['q6', '#9aa8b8', '#3a4a6a', '#3a3a4a']];
+for (const [k, pelle, segni] of L) { const kv = k + 'F', f = ['q1', 'q4', 'q6'].includes(k);
+  const ab = A[kv + ':uniforme'] ? [{ rows: A[kv + ':uniforme'], pal: t_abitoDa('uniforme', 2) }] : [];
+  g.append(testa(B.teste[kv], { pelle, iride: T_IRIDE[2], fem: f, capelli: '#3a3a4a', segni }, ab)); }
+</script></body></html>

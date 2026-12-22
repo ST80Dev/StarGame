@@ -1,0 +1,8 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Nasi</title>
+<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(6,160px);gap:6px}canvas{width:160px;height:160px;image-rendering:pixelated;display:block}</style></head>
+<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, g = document.getElementById('g');
+for (const k of ['m1','m2','m3','m4','m5','m6','f1','f2','f3','f4','f5','f6']) { const kv = k + 'F', f = k[0] === 'f';
+  const c = testa(B.teste[kv], { pelle: T_PELLE[f ? 1 : 2], iride: T_IRIDE[0], fem: f, capelli: T_CAPELLI[2] }, []);
+  const cv = document.createElement('canvas'); cv.width = 40; cv.height = 40; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(c, 40, 46, 40, 40, 0, 0, 40, 40); g.append(cv); }
+</script></body></html>

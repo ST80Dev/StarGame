@@ -51,3 +51,7 @@ Teste **disegnate intere** pixel per pixel a 60×72, con luci, ombre e lineament
 - Inquadratura confermata dall'utente (testa grande, busto nelle ultime righe).
 - Resa: scelta la pixel fine 120×144; scartate la 60×72 (poca definizione) e l'illustrata senza pixel (forme plastificate).
 - Prova di definizione (`teste/illustra.cjs <c1..c4> <pixel1|pixel2|illustra3> out.png`): stesso volume reso a 60×72, 120×144 (6 toni) e 180×216 (ombre continue). Anteprime in `teste/anteprime/stili/`. `scolpisci.cjs` ora esporta le sue funzioni e accetta `risoluzione(sc)`; la cottura normale resta a 60×72.
+- Nasi (ultima revisione): ali del naso strette e vicine alla punta nei nasi normali (`ALI`), larghe solo per m3, m4, f6, q3; punta ellittica (`tipR`, `tipW`), leggera deviazione `noseDev` (m4, m6, f4).
+- Abiti rifiniti: veste chiusa con lembo diagonale bordato e cintura; colletto da comando con alamari d'oro e spalline, senza mantellina. Ricottura mirata: `SOLO_ABITI=veste,comando … scolpisci.cjs <teste>`.
+- Quasi umani `q1`..`q6` (funzione `specie`): orecchie a punta (`earTip`), creste sugli zigomi (`cheekRidge`), zanne (`tusks`, materiale `z Z`), cranio alto (`dome`), occhi grandi (`irisC`, `pupC`), placche sulla fronte (`plates`), segni (`marks`, materiale `M N` col colore `segni`). Nel generatore: `ritratto(seed, { specie: 'quasi' })`, pelli in `T_PELLE_QUASI`.
+- Da fare: animali (felini, canini, rettili, aviani, anfibi) e robot.
