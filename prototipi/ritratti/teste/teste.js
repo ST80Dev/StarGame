@@ -37,7 +37,7 @@ function t_palette(o) {
   for (let k = 0; k < 6; k++) P[k] = sk[k];
   const hr = t_ramp(o.capelli || '#3e2a1d'); P.f = T_MIX(hr[3], sk[3], .25); P.F = T_MIX(hr[5], sk[5], .2);
   // segni e placche di specie, zanne
-  const sg = o.segni ? T_HEX(o.segni) : T_MUL(sk[2], [.7, .62, .66]); P.M = T_MIX(sg, sk[1], .25); P.N = T_MUL(sg, [.78, .74, .78]);
+  P.M = T_MIX(sk[3], sk[4], .4); P.N = T_MIX(sk[4], sk[5], .5);   // segni e placche nei toni della pelle
   P.z = [226, 216, 190]; P.Z = [176, 164, 136];
   return P;
 }
@@ -105,14 +105,18 @@ function testa(base, o, strati = []) {
   const ctx = cv.getContext('2d'), im = ctx.createImageData(W, H), d = im.data;
   const bg0 = [46, 50, 58], bg1 = [24, 26, 31];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = y / H, j = (y * W + x) * 4; for (let c = 0; c < 3; c++) d[j + c] = bg0[c] + (bg1[c] - bg0[c]) * t; d[j + 3] = 255; }
-  const put = (rows, pal) => rows.forEach((row, y) => { for (let x = 0; x < W; x++) { const ch = row[x]; if (ch === '.' || ch === ' ') continue; const c = pal[ch]; if (!c) continue; const j = (y * W + x) * 4; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; } });
+  const coperto = new Uint8Array(W * H); let strato = 0;   // chi ha dipinto ogni pixel: 0 = base
+  const put = (rows, pal) => rows.forEach((row, y) => { for (let x = 0; x < W; x++) { const ch = row[x]; if (ch === '.' || ch === ' ') continue; const c = pal[ch]; if (!c) continue; const j = (y * W + x) * 4; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; coperto[y * W + x] = strato; } });
   const P = t_palette(o);
   for (const s of strati) if (s.dietro) put(s.rows, s.pal);
   put(base, P);
   for (const s of strati) if (!s.dietro) {
     // 's' = ombra portata sulla pelle: scurisce di un tono la base sottostante
-    s.rows.forEach((row, y) => { for (let x = 0; x < W; x++) if (row[x] === 's') { const b = base[y][x]; if (/[0-4]/.test(b)) { const c = P[+b + 1]; const j = (y * W + x) * 4; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; } } });
-    put(s.rows, s.pal);
+    // sulla pelle scoperta scende di un tono; sopra un altro strato (abito) scurisce il colore che c'è
+    s.rows.forEach((row, y) => { for (let x = 0; x < W; x++) if (row[x] === 's') { const j = (y * W + x) * 4, b = base[y][x];
+      if (!coperto[y * W + x]) { if (/[0-4]/.test(b)) { const c = P[+b + 1]; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; } }
+      else { d[j] *= .8; d[j + 1] *= .78; d[j + 2] *= .8; } } });
+    strato++; put(s.rows, s.pal);
   }
   ctx.putImageData(im, 0, 0); return cv;
 }
@@ -137,7 +141,7 @@ const T_SCELTA_ABITI = {
 const T_ACCESSORI = { auricolare: ['#2e3036', '#6ac0c8', '#a8acb0'], visore: ['#24262c', '#5a8a9a', '#a8acb0'], impianto: ['#5a5e66', '#c86a4a', '#b8bcc2'], cicatrice: null };
 /* quasi umani: pelli e segni non umani, toni naturali e smorzati */
 const T_PELLE_QUASI = ['#8aa0a8', '#9aa8b8', '#a8b0c0', '#7a8a5a', '#8a9a6a', '#a89ab0', '#b09a84', '#c8b4a8', '#7a8a9a', '#9a8a7a'];
-const T_SEGNI = ['#3a4a6a', '#6a5040', '#4a3a5a', '#3a5a4a', '#6a3a3a'];
+
 const T_QUASI = { q1: 'f', q2: 'm', q3: 'm', q4: 'f', q5: 'm', q6: 'f' };
 /* opt: { specie:'umano'|'quasi', sesso:'m'|'f', abito }. Solo vista frontale. Ritorna { canvas, scelta } */
 function ritratto(seed, opt = {}) {
@@ -145,7 +149,7 @@ function ritratto(seed, opt = {}) {
   const specie = opt.specie || (r() < .3 ? 'quasi' : 'umano'), quasi = specie === 'quasi';
   const testaId = quasi ? t_pick(r, Object.keys(T_QUASI).filter(q => !opt.sesso || T_QUASI[q] === opt.sesso)) : (opt.sesso || (r() < .5 ? 'm' : 'f')) + (1 + Math.floor(r() * 6));
   const sesso = quasi ? T_QUASI[testaId] : testaId[0], kv = testaId + 'F', anz = !!T_ANZIANI[testaId];
-  const pelle = quasi ? t_pick(r, T_PELLE_QUASI) : t_pick(r, T_PELLE), iride = t_pick(r, T_IRIDE), segni = quasi ? t_pick(r, T_SEGNI) : null;
+  const pelle = quasi ? t_pick(r, T_PELLE_QUASI) : t_pick(r, T_PELLE), iride = t_pick(r, T_IRIDE), segni = null;
   const capelli = anz && r() < .75 ? t_pick(r, T_GRIGI) : t_pick(r, T_CAPELLI);
   const stile = sesso === 'm' ? t_wpick(r, [['corti', 3], ['rasati', 2], ['ricci', 2], ['coda', 1], [null, anz ? 2 : .6]])
                               : t_wpick(r, [['lunghi', 3], ['caschetto', 2], ['raccolti', 2], ['cortif', 2]]);

@@ -58,7 +58,7 @@ function headSDF(P) {
     d = smin(d, ell(pm, [0, 12.2, 12.4], [4.4 * P.lipW, 1.4 + P.lipU, 2.3]), 1.5);     // labbro sup.
     d = smin(d, ell(pm, [0, 14.3, 11.6], [3.9 * P.lipW, 1.6 + P.lipL, 2.4]), 1.5);     // labbro inf.
     d = smax(d, -Math.max(Math.abs(p[1] - mouthCurve(P, ax, p[0])) - .36, ax - 4.5 * P.lipW * (1 + Math.max(0, P.smile) * .12), 11 - p[2]), .55); // rima della bocca
-    d = smin(d, ell(q, [P.earX + (P.earOut || 0) * 1.1, 2.6 + (P.earY || 0), -1.4], [2.1 * (P.earS || 1) * (1 + (P.earOut || 0) * .15), 4.5 * (P.earS || 1), 3.1 * (P.earS || 1)]), 1.2);            // orecchie
+    if (!P.noEars) d = smin(d, ell(q, [P.earX + (P.earOut || 0) * 1.1, 2.6 + (P.earY || 0), -1.4], [2.1 * (P.earS || 1) * (1 + (P.earOut || 0) * .15), 4.5 * (P.earS || 1), 3.1 * (P.earS || 1)]), 1.2);            // orecchie
     d = smin(d, cap(p, [0, 16, -2.2], [0, 34, -3.2], P.neck), 2.6);              // collo
     const ec = [EYE.x, EYE.y, EYE.z];
     const lidU = smax(sph(q, ec, EYE.r + .35), (p[1] - ec[1]) - (P.lidU + EYE.tilt * (ax - ec[0])), .45);
@@ -117,90 +117,77 @@ const ALI = {m1: { alaX: 1.9, alaR: 1.25 }, m2: { alaX: 1.6, alaR: 1.05 }, m3: {
 for (const k of Object.keys(ALI)) Object.assign(TESTE[k], ALI[k]);
 
 // ---------- capelli ----------
+// capelli adattati alla testa: spessore misurato dalla superficie vera del cranio (sottile ai lati, pieno sopra),
+// asimmetrie (riga, volume, frangia obliqua, ciocche), bordo leggermente irregolare
+const capo = P => headSDF(Object.assign({}, P, { noEars: 1, earTip: 0, plates: 0, cheekRidge: 0, tusks: 0, hump: 0 }));
+const top = p => sstep(-5, -16, p[1]);                                   // 0 ai lati, 1 in cima
+const bordo = (p, a) => a * Math.sin(p[0] * 2.3 + p[1] * .7) * Math.sin(p[2] * 1.9 - p[1] * .5);
+function taglio(p, front, back, sideburn) {                              // attaccatura: fronte, nuca, basette
+  const ax = Math.abs(p[0]), side = lerp(back, front, sstep(-1, 7, p[2])) + (sideburn && ax > 10.5 && p[2] > -2 && p[2] < 4.5 ? sideburn : 0);
+  return p[1] - side; }
 const HAIR = {
-  // corti, pettinati all'indietro e di lato: guscio sul cranio, attaccatura alla fronte, basette, nuca corta
-  corti: (P) => ({
-    sdf: p => {
-      const ax = Math.abs(p[0]);
-      let d = ell(p, [0, -6.3, -1.2], [P.skW + 1.4, 15.1, 16.5]);
-      d = smin(d, ell(p, [-1.5, -15.6, 2], [10.5, 4.2, 10]), 4);
-      const front = -10.6 - .045 * ax * ax + (p[0] > 2 ? .4 : 0);
-      const zf = sstep(-1, 7, p[2]);
-      const side = lerp(7.5, front, zf) + (ax > 10.5 && p[2] > -2 && p[2] < 4.5 ? 4.8 : 0);
-      return smax(d, (p[1] - side) * .8, 1.1);
-    },
-    // ciocche: pettinate dalla riga (x=-4) verso destra e all'indietro
-    tex: p => { const u = p[0] + 4, a = Math.atan2(p[2] + 2, u) * 5.2 + p[1] * .25; return .07 * Math.sin(a * 2.1) + .04 * Math.sin(p[0] * 1.9 + p[2] * .7); },
-  }),
-  // lunghi alle spalle con riga in mezzo: calotta, bande che incorniciano il viso e si aprono in basso
-  lunghi: (P) => ({
-    sdf: p => {
-      const ax = Math.abs(p[0]), q = [ax, p[1], p[2]];
-      let d = ell(p, [0, -6.4, -1.4], [P.skW + 1.1, 15.3, 16.3]);
-      // attaccatura: riga in mezzo, i capelli scendono sulle tempie
-      const front = -10.6 + 1.1 * Math.max(0, 1.2 - ax) + sstep(3, 12.5, ax) * 6.5;
-      d = smax(d, (p[1] - lerp(30, front, sstep(4, 10, p[2]))) * .8, 1.2);
-      // bande: aderenti alle tempie, si staccano dal viso sotto gli zigomi e si aprono sulle spalle
-      let band = cap(q, [11.6, -6, 3.2], [13.2, 7, 2.2], 3.2);
-      band = smin(band, cap(q, [13.2, 7, 2.2], [16, 22, -.8], 3.4), 3.2);
-      d = smin(d, band, 2.6);
-      d = smin(d, cap(q, [13, -5, -2.2], [15.4, 20, -5], 3.6), 3);     // dietro l'orecchio
+  // corti con riga a sinistra: più volume sul lato opposto, ciuffo spostato a destra
+  corti: P => { const hd = capo(P); return {
+    sdf: p => { const ax = Math.abs(p[0]);
+      const th = .75 + 1.5 * top(p) + .6 * sstep(-3, 6, p[0]) * top(p) + bordo(p, .18);
+      let d = hd(p) - th;
+      d = smin(d, ell(p, [2.5, -13.6, 7.5], [6.5, 2.8, 4.5]) , 2.2);                  // ciuffo
+      const front = -10.6 - .045 * ax * ax + (p[0] > 1 ? .5 : 0) + (p[0] < -5 ? -.5 : 0);
+      return smax(d, taglio(p, front, 7.5, 4.6) * .8, 1); },
+    tex: p => { const u = p[0] + 3.5, a = Math.atan2(p[2] + 2, u) * 5.2 + p[1] * .25; return .07 * Math.sin(a * 2.1) + .04 * Math.sin(p[0] * 1.9 + p[2] * .7); } }; },
+  rasati: P => { const hd = capo(P); return {
+    sdf: p => { const ax = Math.abs(p[0]); return smax(hd(p) - (.4 + .2 * top(p)), taglio(p, -10.8 - .045 * ax * ax, 8, 3) * .8, .7); },
+    tex: p => .05 * Math.sin(p[0] * 3.1 + p[1] * 2.7) + .04 * Math.sin(p[2] * 2.9 - p[1] * 1.7) }; },
+  // ricci irregolari: volume pieno, sagoma mossa e non simmetrica
+  ricci: P => { const hd = capo(P); return {
+    sdf: p => { const ax = Math.abs(p[0]);
+      const th = 1.5 + 1.6 * top(p) + .5 * sstep(-2, 8, -p[0]) * top(p) - .75 * Math.sin(p[0] * 1.3 + .7) * Math.sin(p[1] * 1.25 + 1.3) * Math.sin(p[2] * 1.2);
+      return smax(hd(p) - th, taglio(p, -10.2 - .04 * ax * ax + (p[0] > 3 ? .4 : 0), 8, 3.4) * .8, 1.2); },
+    tex: p => .2 * Math.sin(p[0] * 2.3 + Math.sin(p[1] * 2.1) * 2) * Math.sin(p[1] * 2.3 + p[2] * 1.4) }; },
+  // tirati indietro aderenti, coda bassa
+  coda: P => { const hd = capo(P); return {
+    sdf: p => { const ax = Math.abs(p[0]);
+      const d = smax(hd(p) - (.6 + .5 * top(p) + bordo(p, .1)), taglio(p, -11 - .035 * ax * ax, 9, 0) * .8, .9);
+      return smin(d, cap(p, [.6, -1, -15.2], [1.4, 13, -14.2], 2.1), 2); },
+    tex: p => .08 * Math.sin(p[0] * 2.4) + .03 * Math.sin(p[1] * 3) }; },
+  // lunghi con riga a destra: a sinistra cadono davanti alla spalla, a destra sono raccolti dietro l'orecchio
+  lunghi: P => { const hd = capo(P); return {
+    sdf: p => { const ax = Math.abs(p[0]), q = [ax, p[1], p[2]];
+      let d = hd(p) - (.8 + .9 * top(p) + .5 * sstep(4, -4, p[0]) * top(p) + bordo(p, .15));
+      const front = -10.4 + 1 * Math.max(0, 1 - Math.abs(p[0] - 2.4)) + sstep(3, 12.5, ax) * 6.5;
+      d = smax(d, (p[1] - lerp(30, front, sstep(4, 10, p[2]))) * .8, 1.1);
+      const L = p[0] < 0;
+      let band = L ? smin(cap(q, [11.6, -6, 3.2], [13.2, 7, 2.2], 3), cap(q, [13.2, 7, 2.2], [15.6, 23, -.6], 3.2), 3)
+                   : smin(cap(q, [12.4, -6, -1.6], [13.8, 6, -3.4], 2.6), cap(q, [13.8, 6, -3.4], [15.8, 21, -5], 3), 3);
+      d = smin(d, band, 2.4);
+      d = smin(d, cap(q, [13, -5, -2.4], [15.4, 20, -5], 3.4), 3);
       d = smin(d, ell(p, [0, 8, -7.8], [15.4, 20, 7.6]), 5);
-      return smax(d, p[1] - (24.5 + 1.4 * Math.sin(ax * 1.15 + 1)), 1.4);
-    },
-    tex: p => .07 * Math.sin(p[0] * 1.5 + Math.sin(p[1] * .3) * 1.4) + .04 * Math.sin(p[0] * 3.1 + p[1] * .25),
-  }),
-  // rasati: guscio sottile, attaccatura netta
-  rasati: (P) => ({
+      return smax(d, p[1] - (24 + (L ? 1.2 : -.8) + 1.4 * Math.sin(ax * 1.15 + 1)), 1.4); },
+    tex: p => .07 * Math.sin(p[0] * 1.5 + Math.sin(p[1] * .3) * 1.4) + .04 * Math.sin(p[0] * 3.1 + p[1] * .25) }; },
+  // caschetto asimmetrico: frangia obliqua, più lungo da un lato
+  caschetto: P => { const hd = capo(P); return {
     sdf: p => { const ax = Math.abs(p[0]);
-      const d = ell(p, [0, -5.9, -1.1], [P.skW + .55, 14.9, 15.9]);
-      const front = -10.8 - .045 * ax * ax, side = lerp(8, front, sstep(-1, 7, p[2])) + (ax > 10.5 && p[2] > -2 && p[2] < 4 ? 3 : 0);
-      return smax(d, (p[1] - side) * .8, .8); },
-    tex: p => .05 * Math.sin(p[0] * 3.1 + p[1] * 2.7) + .04 * Math.sin(p[2] * 2.9 - p[1] * 1.7),
-  }),
-  // ricci: volume con superficie mossa
-  ricci: (P) => ({
+      let d = smin(hd(p) - (1.1 + 1 * top(p) + bordo(p, .12)), ell(p, [0, -3.6, -1.6], [P.skW + 1.4, 18.2, 16.4]), 3.5);
+      // apertura del viso sotto una frangia obliqua (più bassa a destra)
+      d = smax(d, -Math.max(ell(p, [.8, 5, 12], [11.2, 14.6, 15]), (-6.4 + .26 * p[0]) - p[1]), 1.2);
+      return smax(d, p[1] - (14.4 + .14 * p[0] + .7 * Math.sin(ax * 1.4)), 1.2); },
+    tex: p => .07 * Math.sin(p[0] * 1.8 + p[1] * .15) + .04 * Math.sin(p[0] * 3.6) }; },
+  // raccolti aderenti con chignon spostato e una ciocca libera sulla tempia
+  raccolti: P => { const hd = capo(P); return {
     sdf: p => { const ax = Math.abs(p[0]);
-      let d = ell(p, [0, -7, -1.4], [P.skW + 3.2, 16.4, 17.8]) - .9 * Math.sin(p[0] * 1.25) * Math.sin(p[1] * 1.25) * Math.sin(p[2] * 1.25);
-      const front = -10.2 - .04 * ax * ax, side = lerp(8, front, sstep(-1, 7, p[2])) + (ax > 10.5 && p[2] > -2 && p[2] < 4 ? 3.5 : 0);
-      return smax(d, (p[1] - side) * .8, 1.2); },
-    tex: p => .2 * Math.sin(p[0] * 2.3 + Math.sin(p[1] * 2.1) * 2) * Math.sin(p[1] * 2.3 + p[2] * 1.4),
-  }),
-  // tirati indietro con coda bassa
-  coda: (P) => ({
+      const front = -10.6 + .8 * Math.max(0, 1 - Math.abs(p[0] + 2)) + sstep(4, 12, ax) * 4;
+      let d = smax(hd(p) - (.7 + .5 * top(p) + bordo(p, .1)), (p[1] - lerp(5, front, sstep(-1, 8, p[2]))) * .8, .9);
+      d = smin(d, sph(p, [1.8, -11, -14], 4.5), 2.2);
+      return Math.min(d, cap(p, [-11.4, -6.5, 5.6], [-12.4, 9, 3.6], .6)); },              // ciocca libera
+    tex: p => .07 * Math.sin(Math.atan2(p[1] + 11, p[2] + 14) * 9) * (p[2] < -10 ? 1 : 0) + .06 * Math.sin(p[0] * 1.6 + p[2] * .4) }; },
+  // corti femminili: ciuffo laterale che scende sulla fronte, nuca corta
+  cortif: P => { const hd = capo(P); return {
     sdf: p => { const ax = Math.abs(p[0]);
-      let d = ell(p, [0, -6.1, -1.3], [P.skW + .95, 15, 16.2]);
-      const front = -11 - .035 * ax * ax, side = lerp(9, front, sstep(-1, 7, p[2]));
-      d = smax(d, (p[1] - side) * .8, 1);
-      return smin(d, cap(p, [0, -1, -15.5], [0, 13, -14.5], 2.1), 2); },
-    tex: p => .08 * Math.sin(p[0] * 2.4) + .03 * Math.sin(p[1] * 3),
-  }),
-  // caschetto con frangia
-  caschetto: (P) => ({
-    sdf: p => { const ax = Math.abs(p[0]);
-      let d = ell(p, [0, -3.5, -1.4], [P.skW + 1.7, 18.6, 16.8]);
-      d = smax(d, -ell(p, [0, 5.4, 12], [11.4, 13.6, 15]), 1.4);   // apertura del viso, sotto la frangia
-      return smax(d, p[1] - (14.8 + .8 * Math.sin(ax * 1.4)), 1.2); },
-    tex: p => .07 * Math.sin(p[0] * 1.8 + p[1] * .15) + .04 * Math.sin(p[0] * 3.6),
-  }),
-  // raccolti in uno chignon
-  raccolti: (P) => ({
-    sdf: p => { const ax = Math.abs(p[0]);
-      let d = ell(p, [0, -6.2, -1.3], [P.skW + .9, 15.2, 16.2]);
-      const front = -10.5 + .9 * Math.max(0, 1.2 - ax) + sstep(4, 12, ax) * 4, side = lerp(5, front, sstep(-1, 8, p[2]));
-      d = smax(d, (p[1] - side) * .8, 1);
-      return smin(d, sph(p, [0, -11, -14], 4.6), 2.2); },
-    tex: p => .07 * Math.sin(Math.atan2(p[1] + 11, p[2] + 14) * 9) * (p[2] < -10 ? 1 : 0) + .06 * Math.sin(p[0] * 1.6 + p[2] * .4),
-  }),
-  // corti con ciuffo laterale
-  cortif: (P) => ({
-    sdf: p => { const ax = Math.abs(p[0]);
-      let d = ell(p, [0, -6.2, -1.2], [P.skW + 1.4, 15.2, 16.4]);
-      d = smin(d, ell(p, [-2.5, -11, 10.4], [8, 3.2, 3.4]), 2.5);                         // ciuffo sulla fronte
-      const front = (p[0] < 2 ? -8.4 + .25 * p[0] : -10.6) - .03 * ax * ax, side = lerp(10, front, sstep(-1, 7, p[2])) + (ax > 10 && p[2] > -3 && p[2] < 4 ? 8 : 0);
-      return smax(d, (p[1] - side) * .8, 1.2); },
-    tex: p => .07 * Math.sin((p[0] + 6) * 1.3 + p[1] * .6) + .04 * Math.sin(p[0] * 3.1 + p[2]),
-  }),
+      let d = hd(p) - (.9 + 1.1 * top(p) + .4 * sstep(-2, 6, -p[0]) * top(p) + bordo(p, .14));
+      d = smin(d, ell(p, [-2.8, -10.6, 10.6], [7.6, 3.2, 3.2]), 2.2);
+      const front = (p[0] < 2 ? -8.4 + .25 * p[0] : -10.6) - .03 * ax * ax;
+      return smax(d, taglio(p, front, 10, 7) * .8, 1.1); },
+    tex: p => .07 * Math.sin((p[0] + 6) * 1.3 + p[1] * .6) + .04 * Math.sin(p[0] * 3.1 + p[2]) }; },
 };
 
 // ---------- barbe (strato con la tavolozza dei capelli; 'corta' diventa ombra di barba sulla pelle) ----------
@@ -520,10 +507,10 @@ function bake(P, yaw, hairFn, outfitFn, opt = {}) {
           m = 's';
           { const sp = specie(P);
             if (sp.tusk(p) < .12) m = 'z';
-            else if (sp.plate(p) < 0 || sp.ridge(p) < 0) m = sp.plateGap(p) && sp.plate(p) < 0 ? 'R' : 'M';
+            else if (sp.plate(p) < 0 && sp.plateGap(p)) m = 'R';                 // placche e creste: solo rilievo, il colore resta quello della pelle
             else if (P.marks) { const ax = Math.abs(p[0]);
-              if (ax > 8.2 && ax < 12.4 && p[1] > -6.5 && p[1] < 1.5 && Math.sin(p[1] * 1.3) * Math.sin(ax * 1.5) > .3) m = 'M';
-              if (ax < .5 && p[1] < -6.5 && p[1] > -11 && p[2] > 8) m = 'M'; } }
+              const c0 = 10.4 - (p[1] + 6) * .16;                 // strisce che scendono dalla tempia allo zigomo
+              if (p[1] > -7.5 && p[1] < 3.2 && p[2] > 3 && (Math.abs(ax - c0) < .34 || Math.abs(ax - c0 + 1.25) < .3)) m = 'M'; } }
           if (lipSDF(p, mY) < .2) m = p[1] < mouthCurve(P, Math.abs(p[0]), p[0]) ? 'L' : 'l';
           { const ax = Math.abs(p[0]), u = (ax - 1.9 - (EYE.x - 5.5)) / 7.9; // sopracciglia: testa più piena all'interno, coda sottile all'esterno
             if (u > 0 && u < 1 && p[2] > 5) { const yb = -3.2 + (EYE.y - .2) - (EYE.r - 3) * .5 + (P.fem ? -1.1 : -.55) * (P.browArch ?? 1) * Math.sin(Math.PI * Math.min(1, u * 1.25)) + u * (P.browTilt ?? 0), th = (P.fem ? 1.05 : 1.6) * (P.browTh ?? 1) * (1 - u * .45);
@@ -645,6 +632,7 @@ function cuoci(nome) {
   out.teste[k] = ritocca(disegnaBocca(B.base, P), RITOCCHI[k]);
   for (const [e, sm] of [['sorriso', .5], ['serio', -.3]]) { const Pe = Object.assign({}, P, { smile: sm }); out.teste[k + ':' + e] = disegnaBocca(layers(bake(Pe, 0, null, null, { cx })).base, Pe); }
   if (process.env.SOLO_TESTE) return out;
+  if (process.env.SOLO_CAPELLI) { for (const h of (P.dome ? [] : P.fem ? HAIR_F : HAIR_M)) out.capelli[k + ':' + h] = layers(bake(P, 0, HAIR[h], null, { cx })).hair; return out; }
   if (process.env.SOLO_ABITI) { for (const o of process.env.SOLO_ABITI.split(',')) out.abiti[k + ':' + o] = layers(bake(P, 0, null, OUTFIT[o], { cx, y0: 40 * SC })).cloth; return out; }
   for (const h of (P.dome ? [] : P.fem ? HAIR_F : HAIR_M)) out.capelli[k + ':' + h] = layers(bake(P, 0, HAIR[h], null, { cx })).hair;
   if (!P.fem) for (const [b, fn] of Object.entries(BEARD)) { let L = layers(bake(P, 0, fn, null, { cx })).hair;
