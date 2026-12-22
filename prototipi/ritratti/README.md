@@ -30,10 +30,13 @@ Questa cartella **non** fa parte del gioco: non è importata da `src/entry.js` e
 
 Teste **disegnate intere** pixel per pixel a 60×72, con luci, ombre e lineamenti già nel disegno: per esempio 6 maschili e 6 femminili, per vista (di fronte e di tre quarti). Lo stesso principio vale per le basi delle altre specie. Il generatore ricolora queste basi (pelle e capelli tramite tavolozze indicizzate) e aggiunge capelli, barbe, abiti e accessori pensati per quelle teste. Se dopo i primi tentativi la qualità non convince, va detto all'utente. Le alternative sono basi in pixel art con licenza CC0 o CC-BY, oppure un disegnatore.
 
-## Metodo attuale (cartella `teste/`): solo vista frontale
+## Metodo attuale (cartella `teste/`): solo vista frontale, pixel art fine 120×144
 
-- `teste/scolpisci.cjs`: strumento di authoring. Scolpisce ogni testa come volume 3D (cranio, orbite, naso, zigomi, labbra, mandibola, palpebre) su un busto di pelle (collo, clavicole), la illumina da sinistra e la cuoce in matrici fisse 60×72 di indici di tavolozza. Strati separati: base (pelle 0-5, contorno `k`, occhi, sopracciglia, labbra, rughe), capelli, barbe, abiti. Scrive `teste/basi.js`. Ritocchi a mano in `teste/ritocchi.cjs` (`{ m1F: [[x, y, 'carattere'], …] }`).
-- Cottura: `node prototipi/ritratti/teste/scolpisci.cjs` (tutte, 4 processi, ~5 min) oppure `… scolpisci.cjs m4,f4`.
+- `teste/scolpisci.cjs`: strumento di authoring. Scolpisce ogni testa come volume 3D (cranio, orbite, naso, zigomi, labbra, mandibola, palpebre) su un busto di pelle (collo, clavicole), la illumina da sinistra e la cuoce in matrici fisse 120×144 (fattore `SC = 2`; `risoluzione(1)` torna a 60×72) di indici di tavolozza. Strati separati: base (pelle 0-5, contorno `k`, occhi, sopracciglia, labbra, rughe), capelli, barbe, abiti. Scrive `teste/basi.js` con righe compresse (`c~n;` = n volte c; `teste.js` le espande al caricamento). Ritocchi a mano in `teste/ritocchi.cjs` (`{ m1F: [[x, y, 'carattere'], …] }`).
+- Cottura: `node prototipi/ritratti/teste/scolpisci.cjs` (tutte, 4 processi, ~15 min) oppure `… scolpisci.cjs m4,f4`. `SOLO_TESTE=1 … scolpisci.cjs m1,…,f6` ricuoce solo basi ed espressioni (~1 min) e unisce il resto da `basi.js`.
+- Bocca disegnata a pixel sopra il volume (`disegnaBocca`): rima di un pixel lungo la curva, labbro superiore `c d` con arco al centro, inferiore `a b` con luce, ombra sotto, fossette. Le labbra del volume servono solo alla luce. Narici: niente pixel neri, solo un tono in più. Nasi accorciati (terzi del viso).
+- Espressioni scolpite: basi `m1F:sorriso`, `m1F:serio` (parametro `smile`); `t_espressione` resta solo come ripiego.
+- Barba piena: bordo superiore sfumato in ombra di barba (`sfuma`).
 - Teste: `m1`..`m6`, `f1`..`f6` (equilibrato, lungo e magro, largo, anziano con rughe, giovane, naso aquilino; equilibrata, viso a cuore, tonda, matura, lunga, decisa). Ognuna ha occhi (`eyeX`, `eyeY`, `eyeR`, `tilt`: positivo abbassa l'angolo esterno), sopracciglia (`browTh`, `browArch`, `browTilt`), bocca (`lipW`, `mouthY`).
 - Capelli: uomo `corti`, `rasati`, `ricci`, `coda` (o calvo); donna `lunghi`, `caschetto`, `raccolti`, `cortif`. Barbe: `piena`, `corta` (ombra sulla pelle), `baffi`, `pizzetto`.
 - Abiti (cotti su ogni testa, 21): `uniforme`, `revers`, `parata`, `alto`, `comando`, `diagonale`, `navale`, `campo`, `tuta`, `bomber`, `lavoro`, `maglia`, `camicia`, `tunica`, `veste`, `abito`, `sera`, `armatura`, `corte`, `cappotto`, `giacca`. Tunica e veste con colletto a fascia incrociata (lo scollo a V è stato scartato).
@@ -45,5 +48,6 @@ Teste **disegnate intere** pixel per pixel a 60×72, con luci, ombre e lineament
 - `teste/espressioni.html`, `teste/volti.html`, `teste/abitiz.html`: controlli ingranditi.
 - `teste/galleria.html`: `?m=gen&n=24&s=<seed>` ritratti generati; `?m=abiti&k=m1&v=0` tutti gli abiti su una testa. `teste/fronti.html` ed `esporta2.cjs` per le anteprime PNG (`teste/anteprime/`).
 - Decisioni dell'utente: niente vista di tre quarti (a 60×72 rende male); mascelle ammorbidite; attaccature dei capelli alte (fronte scoperta). Scartato il "tre quarti asciutto".
-- Aperto: inquadratura. Il busto occupa le ultime ~17 righe; rimpicciolire la testa del 10% darebbe più spazio agli abiti.
+- Inquadratura confermata dall'utente (testa grande, busto nelle ultime righe).
+- Resa: scelta la pixel fine 120×144; scartate la 60×72 (poca definizione) e l'illustrata senza pixel (forme plastificate).
 - Prova di definizione (`teste/illustra.cjs <c1..c4> <pixel1|pixel2|illustra3> out.png`): stesso volume reso a 60×72, 120×144 (6 toni) e 180×216 (ombre continue). Anteprime in `teste/anteprime/stili/`. `scolpisci.cjs` ora esporta le sue funzioni e accetta `risoluzione(sc)`; la cottura normale resta a 60×72.

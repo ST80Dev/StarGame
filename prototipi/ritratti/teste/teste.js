@@ -94,9 +94,11 @@ function t_espressione(rows, e) {
   }
   return g.map(r => r.join(''));
 }
-/* compone base + strati su un canvas 60x72 */
+/* decompressione delle righe (c~n; = n volte c), una volta sola */
+(function () { if (typeof TESTE_BASI === 'undefined') return; for (const sez of Object.values(TESTE_BASI)) for (const k of Object.keys(sez)) sez[k] = sez[k].map(r => r.replace(/(.)~(\d+);/g, (m, c, n) => c.repeat(+n))); })();
+/* compone base + strati su un canvas (60x72 o 120x144, dalla base) */
 function testa(base, o, strati = []) {
-  const W = 60, H = 72, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const W = base[0].length, H = base.length, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'), im = ctx.createImageData(W, H), d = im.data;
   const bg0 = [46, 50, 58], bg1 = [24, 26, 31];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = y / H, j = (y * W + x) * 4; for (let c = 0; c < 3; c++) d[j + c] = bg0[c] + (bg1[c] - bg0[c]) * t; d[j + 3] = 255; }
@@ -149,6 +151,6 @@ function ritratto(seed, opt = {}) {
   if (acc && B.accessori && B.accessori[kv + ':' + acc]) { const c = T_ACCESSORI[acc];
     strati.push({ rows: B.accessori[kv + ':' + acc], pal: c ? t_abito(c[0], { seconda: c[1], metallo: c[2], mostrina: [c[1], c[1]] }) : {} }); }
   const espr = opt.espressione || t_wpick(r, [['neutra', 4], ['sorriso', 3], ['serio', 1.5]]);
-  const canvas = testa(t_espressione(B.teste[kv], espr), { pelle, iride, fem: sesso === 'f', capelli }, strati);
+  const canvas = testa(B.teste[kv + ':' + espr] || t_espressione(B.teste[kv], espr), { pelle, iride, fem: sesso === 'f', capelli }, strati);
   return { canvas, scelta: { testa: testaId, stile: stile || 'calvo', barba, abito, variante, accessorio: acc, espressione: espr } };
 }

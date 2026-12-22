@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Prova 120x144</title>
+<style>body{background:#14161b;margin:8px}.g{display:grid;grid-template-columns:repeat(4,240px);gap:6px}canvas{width:240px;height:288px;image-rendering:pixelated;display:block}</style></head>
+<body><div id="g" class="g"></div><script src="basi.js"></script><script src="teste.js"></script><script>
+const B = TESTE_BASI, g = document.getElementById('g');
+const L = [['m3', '', 'ricci', 'piena', 'alto', 0, 2, '#8a3e24'], ['m3', ':sorriso', 'corti', 'pizzetto', 'revers', 1, 4, '#3e2a1d'], ['m3', ':serio', 'rasati', 'corta', 'tuta', 1, 6, '#2a1d16'], ['m3', ':sorriso', 'coda', 'baffi', 'cappotto', 1, 1, '#a07a4a'],
+  ['f2', '', 'caschetto', null, 'sera', 1, 1, '#3e2a1d'], ['f2', ':sorriso', 'lunghi', null, 'comando', 0, 3, '#7a5230'], ['f2', ':serio', 'raccolti', null, 'diagonale', 2, 6, '#2a1d16'], ['f2', ':sorriso', 'cortif', null, 'abito', 0, 0, '#8a3e24']];
+for (const [k, e, h, b, o, v, p, hc] of L) { const kv = k + 'F', st = [{ rows: B.abiti[kv + ':' + o], pal: t_abitoDa(o, v) }];
+  if (b) st.push({ rows: B.barbe[kv + ':' + b], pal: t_strato(hc) }); st.push({ rows: B.capelli[kv + ':' + h], pal: h === 'rasati' ? t_strato(t_hexOf(T_MIX(T_HEX(hc), T_HEX(T_PELLE[p]), .45))) : t_strato(hc) });
+  g.append(testa(B.teste[kv + e], { pelle: T_PELLE[p], iride: T_IRIDE[p % 6], fem: k[0] === 'f', capelli: hc }, st)); }
+</script></body></html>
