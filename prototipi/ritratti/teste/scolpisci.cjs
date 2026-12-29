@@ -154,7 +154,9 @@ const locale = P => { const S = P.sc ?? 1.22, DY = P.dy ?? 3.2; return p => [p[0
 function creaturaSDF(P) { const f = CREATURE[P.kind].sdf(P), loc = locale(P), S = P.sc ?? 1.22;
   const g = creaturaLoc(P, f); return p => g(loc(p)) * S; }
 function creaturaLoc(P, f) {
-  return p => { let d = smin(f(p), cap(p, [0, 14, -2.2], [0, 34, -3.2], P.neck || 7.8), 3); return smin(d, palpebre(P, p), .35); }; }
+  // collo: pieno sotto la testa, più stretto dove entra nel busto (così non buca gli abiti)
+  const nk = P.neck || 7.8;
+  return p => { let d = smin(f(p), smin(smax(cap(p, [0, 14, -2.2], [0, 30, -2.8], nk), (p[1] - 23) * .9, 2), cap(p, [0, 22, -2.6], [0, 34, -3.2], nk * .78), 3), 3); return smin(d, palpebre(P, p), .35); }; }
 function headSDF(P) {
   P = Object.assign({}, HEAD_DEF, P);
   if (P.kind) return creaturaSDF(P);
@@ -228,7 +230,7 @@ Object.assign(TESTE, {
 Object.assign(TESTE, {
   a1: { kind: 'felino', fem: 0, guance: .72, eyeX: 5.6, eyeY: -1, eyeR: 3, eyeZ: 9.8, tilt: -.16, lidU: -1.3, lidL: 1.4, slit: 1, irisC: .55, neck: 6.6, skW: 13.4, earX: 13 },
   a6: { kind: 'felino', fem: 0, guance: .66, muso: 1.15, orecchie: 1.2, eyeX: 5.4, eyeY: -1.2, eyeR: 2.8, eyeZ: 9.6, tilt: -.2, lidU: -1.2, lidL: 1.3, slit: 1, irisC: .55, neck: 6.2, skW: 13, earX: 13 },
-  a7: { kind: 'canino', fem: 0, guance: .72, muso: .85, orecchie: .75, eyeX: 5.4, eyeY: -1.8, eyeR: 2.8, eyeZ: 9.8, tilt: 0, lidU: -1.2, lidL: 1.4, irisC: .6, pupC: .9, neck: 7.6, skW: 12.8, earX: 12.5 },
+  a7: { kind: 'canino', fem: 0, guance: .68, muso: .95, orecchie: .75, eyeX: 5.4, eyeY: -1.8, eyeR: 2.8, eyeZ: 9.8, tilt: 0, lidU: -1.2, lidL: 1.4, irisC: .6, pupC: .9, neck: 7.6, skW: 12.8, earX: 12.5 },
   a2: { kind: 'canino', fem: 0, eyeX: 5.2, eyeY: -2, eyeR: 2.7, eyeZ: 9.6, tilt: -.05, lidU: -1.3, lidL: 1.4, irisC: .6, pupC: .9, neck: 7.6, skW: 12.8, earX: 12.5 },
   a3: { kind: 'rettile', fem: 0, eyeX: 6.8, eyeY: -1.2, eyeR: 2.8, eyeZ: 8.2, tilt: -.1, lidU: -.9, lidL: 1.2, slit: 1, irisC: .5, neck: 7.2, skW: 12, earX: 12 },
   a4: { kind: 'aviano', fem: 0, eyeX: 6.3, eyeY: -1, eyeR: 3, eyeZ: 8.8, tilt: 0, lidU: -1.8, lidL: 1.7, irisC: .55, pupC: .88, neck: 6.2, skW: 12.5, earX: 12.5 },

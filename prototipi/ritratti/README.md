@@ -60,3 +60,9 @@ Teste **disegnate intere** pixel per pixel a 60×72, con luci, ombre e lineament
 - Animali e robot (`CREATURE` in `scolpisci.cjs`, teste `a1`..`a7`, `r1`, `r2`): felino ×2, canino ×2, rettile, aviano, anfibio; droide, robot. Volume proprio per specie (`sdf`), materiali propri (`mat`: naso scuro `N`, strisce, macchie e squame `M`/`R`, becco `z`, rima `m`), pupilla a fessura (`slit`), riflessi metallici (`shiny`). Scala e posizione con `sc`/`dy` (coordinate locali `locale(P)`); gli abiti vedono il collo vero (`neck × sc`). Guance, muso e orecchie regolabili (`guance`, `muso`, `orecchie`). Nessun capello, barba o espressione. Nel generatore: `specie: 'animale' | 'robot'`, colori in `T_ANIMALI`, `T_ROBOT`, occhi `T_IRIDE_ANIMALI`, lenti `T_LENTI`; un robot su tre senza abito.
 - Rifinitura creature: robot con casco, maschera piatta, orbite e dischi laterali; anfibio con mascella larga e gola che si raccorda al busto; felini e canini con cranio più basso, muso, mascella e mento più pieni (`guance` mai sotto 0,65), gola piena nei canini.
 - Capelli: `capo(P)` esclude anche il collo (`noNeck`), e i lunghi hanno un taglio davanti al collo: prima la massa dietro la testa compariva sotto il mento.
+
+### Ritocchi creature (collo e muso)
+
+- Collo delle creature: capsula rastremata e **tagliata** all'altezza del colletto, così non buca più il petto sotto gli abiti (controllo automatico: 0 pixel di pelle sotto il colletto per anfibio, aviano e canino dal muso corto).
+- Canino dal muso corto (`a7`): guance .68, muso .95 per togliere la testa "a palla".
+- Controllo dei buchi su tutte le teste × abiti chiusi: i pixel di pelle rimasti stanno solo nell'apertura del colletto (collo visibile), non dentro il tessuto.
