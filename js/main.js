@@ -1822,8 +1822,11 @@ function renderPlanetBreadcrumb() {
   if (!el) return;
   const g = ORION.game;
   const sys = ORION.currentSystem;
-  const grp = findGroup(g.galaxy.systems[sys.id].cluster);
   const planet = ORION.currentPlanet;
+  /* Vista pianeta non aperta (es. Colonizza dalla vista sistema → doColonize
+     → updatePlanetUI): niente briciole del pianeta da aggiornare. */
+  if (!g || !sys || !planet) return;
+  const grp = findGroup(g.galaxy.systems[sys.id].cluster);
   const body = ORION.system.findBody(sys, planet.bodyKey);
   const colKey = sys.id + ':' + planet.bodyKey;
   const colony = g.colonies && g.colonies[colKey];
@@ -2823,10 +2826,19 @@ function tryColonize(planet) {
   const g = ORION.game;
   if (!g) return;
   const colKey = planet.systemId + ':' + planet.bodyKey;
-  const colony = g.colonies[colKey];
-  if (!colony || colony.colonized || colony.colonizing) return;
+  let colony = g.colonies[colKey];
+  /* Pianeta mai aperto (es. "Colonizza" dalla vista sistema): la colonia-
+     bozza non esiste ancora. La si crea come fa openPlanet (stesso record
+     non colonizzato), invece di uscire in silenzio (UX_PERCORSI §6.1). */
+  if (!colony && ORION.planet && ORION.planet.createColony) {
+    colony = ORION.planet.createColony(planet);
+    g.colonies[colKey] = colony;
+  }
+  if (!colony) { showToast('Questo corpo non si può colonizzare'); return; }
+  if (colony.colonized) { showToast('Il pianeta è già una tua colonia'); return; }
+  if (colony.colonizing) { showToast('Colonizzazione già in corso su questo pianeta'); return; }
   const homeColony = g.colonies[g.homePlanetKey];
-  if (!homeColony || !homeColony.colonized) return;
+  if (!homeColony || !homeColony.colonized) { showToast('Serve una capitale operativa per colonizzare'); return; }
   openColonizePicker(planet);
 }
 
@@ -2953,7 +2965,7 @@ function openColonizePicker(planet) {
        sono additivi. */
     const total = travelEst + orbit + Math.max(20, info.baseImpulsi);
     const cost = info.totalCost;
-    const payerName = colonyNameFromKey(info.payerKey);
+    const payerName = colonyTextFromKey(info.payerKey);
     const costHtml = (info.canPay ? '' : '<span class="colonize-pick__warn">Risorse insufficienti</span>');
     /* Estratto del costo extra coloni per UI esplicita. */
     const cExtra = info.colonistCost;
@@ -3007,7 +3019,7 @@ function openColonizePicker(planet) {
   const COLONIAL_CREW_NEED = ORION.commands.COLONIAL_CREW_NEED;
   const createRows = creatable.map(function (c) {
     const ck = c.colonyKey;
-    const cname = colonyNameFromKey(ck);
+    const cname = colonyTextFromKey(ck);
     const intra = (c.sysId === planet.systemId);
     /* Stima viaggio: serve la velocità della nave coloniale. */
     const colonialClass = F.getClass('coloniale');
@@ -3053,7 +3065,7 @@ function openColonizePicker(planet) {
     '</div>';
   }).join('');
   const html =
-    '<div class="attack-overlay" data-colonize-overlay>' +
+    '<div class="attack-overlay" data-colonize-overlay role="dialog" aria-modal="true" aria-label="Colonizza ' + escapeHtml(planet.name) + '">' +
       '<div class="attack-overlay__panel">' +
         '<header class="attack-overlay__head"><h3>' +
           '<span class="ui-icon ui-icon--cyan" aria-hidden="true">' + ((ORION.icon && ORION.icon('star')) || '◉') + '</span> ' +
@@ -3078,7 +3090,16 @@ function openColonizePicker(planet) {
   wrap.innerHTML = html;
   const node = wrap.firstChild;
   document.body.appendChild(node);
-  function close() { if (node.parentNode) node.parentNode.removeChild(node); }
+  /* Esc chiude come X e scrim (UI_GUIDE, overlay canonici). */
+  function onKey(e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault(); close();
+  }
+  document.addEventListener('keydown', onKey);
+  function close() {
+    document.removeEventListener('keydown', onKey);
+    if (node.parentNode) node.parentNode.removeChild(node);
+  }
   node.querySelector('[data-colonize-close]').addEventListener('click', close);
   node.addEventListener('click', function (e) { if (e.target === node) close(); });
   /* Live update del label "Coloni a bordo: N" mentre l'utente muove lo slider.
@@ -4859,7 +4880,7 @@ function doBankTrade(colony, dir, resource) {
 
 function doBuildMercantile(colony, tier) {
   const t = ORION.trade.getTier(tier);
-  const msg = '<p>Costruire <strong>' + escapeHtml(t ? t.name : 'Mercantile') + '</strong> presso l\'Hangar di <strong>' + escapeHtml((colony && colony.body && colony.body.name) || '—') + '</strong>?</p>' +
+  const msg = '<p>Costruire <strong>' + escapeHtml(t ? t.name : 'Mercantile') + '</strong> presso l\'Hangar di <strong>' + escapeHtml(colony ? colonyTextFromKey(colony.systemId + ':' + colony.bodyKey) : '—') + '</strong>?</p>' +
     (t && t.cost ? '<p>Costo: <strong>' + formatCostHtml(t.cost) + '</strong><br>Tempo: <strong>' + (t.time || 0) + ' Ι</strong></p>' : '');
   confirmAction({
     title: 'Costruzione mercantile',
@@ -6030,7 +6051,7 @@ function stationSupplierHtml(g, st) {
     ? '<span class="is-ok">piena</span>'
     : '<span class="is-warn">' + Lpct + '% (distanza)</span>';
   return '<div class="station-supplier">' +
-    '<span class="station-supplier__lbl">Rifornitrice</span> <strong>' + escapeHtml(colonyNameFromKey(sup.key)) + '</strong>' +
+    '<span class="station-supplier__lbl">Rifornitrice</span> <strong>' + escapeHtml(colonyTextFromKey(sup.key)) + '</strong>' +
     ' · ' + sup.hops + ' salti · efficienza ' + effHtml + ' ' + reassign +
   '</div>';
 }
@@ -6054,7 +6075,7 @@ function openStationSupplierPicker(stage, stationId) {
       const cur = (st.supplierColonyKey === o.key) ? ' <em>(attuale)</em>' : '';
       const eff = o.L >= 1 ? 'efficienza piena' : ('efficienza ' + Lpct + '% · distanza');
       return '<li class="station-cand">' +
-        '<span class="station-cand__name">' + escapeHtml(colonyNameFromKey(o.key)) + cur + '</span>' +
+        '<span class="station-cand__name">' + escapeHtml(colonyTextFromKey(o.key)) + cur + '</span>' +
         '<span class="station-cand__hops">' + o.hops + ' salti · ' + eff + '</span>' +
         '<button class="btn btn--mini btn--enter" data-pick="' + escapeHtml(o.key) + '" type="button">Scegli</button>' +
       '</li>';
@@ -9018,12 +9039,34 @@ function renderCivDetail(stage, c) {
   let dipHtml = '';
   if (DIP && intelRank >= 2 && rank >= KN.contacted) {
     const acts = DIP.availableActions(g, c); const onCd = DIP.onCooldown(g, c);
+    let anyBlocked = false, anyFree = false;
     dipHtml = '<div class="dip-actions">' + acts.map(function (a) {
       const ev = DIP.evaluate(g, c, a); const danger = (a === 'declare-war' || a === 'break-alliance');
+      const blocked = onCd && !ev.unilateral;
+      if (blocked) anyBlocked = true; else anyFree = true;
+      /* Motivo anche nel title (complemento del testo visibile sotto). */
+      const hint = ev.unilateral ? 'Effetto immediato'
+        : (blocked ? 'Dispaccio inviato di recente — attendi prima di riproporre' : 'Esito ' + ev.likelihood + ' · ' + ev.reason);
       return '<button type="button" class="dip-btn' + (danger ? ' dip-btn--danger' : '') + '" data-dip-civ="' +
-        escapeHtml(c.id) + '" data-dip-act="' + a + '"' + (onCd && !ev.unilateral ? ' disabled' : '') + '>' +
+        escapeHtml(c.id) + '" data-dip-act="' + a + '"' + (blocked ? ' disabled' : '') +
+        ' title="' + escapeHtml(hint) + '">' +
         escapeHtml(DIP.actionLabel(a)) + (ev.unilateral ? '' : ' <span class="dip-btn__odds">' + ev.likelihood + '</span>') + '</button>';
     }).join('') + '</div>';
+    /* Motivo in testo visibile (niente funzioni hover-only, UX_PERCORSI §6.5). */
+    if (anyBlocked) {
+      const cd = (DIP.CFG && DIP.CFG.PROPOSAL_COOLDOWN) || 0;
+      const left = (c.lastProposalAt != null && cd) ? Math.max(1, cd - ((g.timeImpulsi || 0) - c.lastProposalAt)) : 0;
+      /* Il blocco è l'attesa fra due proposte (PROPOSAL_COOLDOWN), non
+         un'attesa di risposta: la risposta arriva subito. */
+      dipHtml += '<p class="panel__note">Dispaccio inviato di recente: nuova proposta possibile' +
+        (left ? ' tra ~' + left + ' ' + iU() : ' a breve') + '.' +
+        (anyFree ? ' Le azioni a effetto immediato restano disponibili.' : '') + '</p>';
+    }
+  } else if (DIP && rank >= KN.contacted) {
+    /* Contattata ma dossier sotto "parziale": il blocco azioni non c'è, si
+       spiega perché e come sbloccarlo invece di farlo sparire in silenzio. */
+    dipHtml = '<p class="panel__note">Azioni diplomatiche: servono più informazioni (dossier parziale) — ' +
+      'avvicina una flotta o usa l’Intel.</p>';
   }
 
   /* M19 Fase A (spionaggio): blocco "Operazione coperta" (vuoto se non
@@ -9765,6 +9808,13 @@ function openFleetDetail(fleetId, opts) {
   /* Stato del pannello (closure): builder ordine + modalità "nuova". */
   const D = {
     newColonyKey: null,
+    /* Vero quando il giocatore ha scelto l'origine a mano (§6.2: la
+       proposta automatica non la sovrascrive più). */
+    originChosen: false,
+    originRank: null,
+    originGate: null,
+    originDestAuto: false,
+    destAuto: false,
     /* Carrello composizione della modalità "nuova" (#88): la flotta non
        viene materializzata finché non confermi. `crew` = lista di id
        equipaggio scelti per grado (mutua i chip della tab Esplorazione).
@@ -9954,6 +10004,8 @@ function openFleetDetail(fleetId, opts) {
       D.dest.sysId = nonCap.length ? nonCap[0] : (knownSys.length ? knownSys[0] : capId);
       D.dest.bodyKey = null;
       D.dest.anomKind = null;
+      /* Meta di ripiego, non scelta: l'origine non si ordina su di essa. */
+      D.destAuto = true;
     }
     /* Registra i siti §17.3 del sistema di destinazione (idempotente, una
        volta per sessione) così le anomalie a livello sistema sono note a
@@ -9963,15 +10015,32 @@ function openFleetDetail(fleetId, opts) {
       ORION.anomaly.ensureSites(g, D.dest.sysId);
     }
 
-    if (!D.newColonyKey || elig.indexOf(D.newColonyKey) < 0) {
-      /* Origine di default = colonia idonea più vicina alla destinazione. */
-      D.newColonyKey = elig.slice().sort(function (a, b) {
-        return sysDist(Number(String(a).split(':')[0]), D.dest.sysId) -
-               sysDist(Number(String(b).split(':')[0]), D.dest.sysId);
-      })[0];
-      D.draft = { ships: {}, crew: [] };
-    }
     if (!D.draft) D.draft = { ships: {}, crew: [] };
+    /* Origine proposta (docs/UX_PERCORSI.md §6.2): prima la colonia che può
+       fare la missione con navi ed equipaggi a terra, a parità la più vicina
+       alla meta (ORION.fleet.rankOriginColonies, pura). Si ricalcola a ogni
+       cambio di meta/missione finché il giocatore non sceglie l'origine e il
+       carrello è vuoto: una scelta fatta non viene mai sovrascritta. */
+    const draftEmpty = !Object.keys(D.draft.ships || {}).some(function (k) { return (D.draft.ships[k] || 0) > 0; }) &&
+      !(D.draft.crew || []).length;
+    const originInvalid = !D.newColonyKey || elig.indexOf(D.newColonyKey) < 0;
+    if (originInvalid) D.originChosen = false;
+    if (originInvalid || (!D.originChosen && draftEmpty)) {
+      const rkOpts = { mission: D.mission };
+      if (D.mission === 'extract' && D.dest.anomKind === 'reliquie') rkOpts.gate = null;
+      /* Meta non ancora scelta (ripiego automatico): la vicinanza si misura
+         dalla capitale, non da un sistema che il giocatore non ha indicato. */
+      const ranked = ORION.fleet.rankOriginColonies(g, elig, D.destAuto ? capId : D.dest.sysId, rkOpts);
+      D.originDestAuto = !!D.destAuto;
+      D.originRank = ranked[0] || null;
+      D.originGate = ('gate' in rkOpts) ? rkOpts.gate : ({ extract: 'estrattore', colonize: 'coloniale', attack: 'fuoco' }[D.mission] || null);
+      const pick = D.originRank ? D.originRank.key : elig[0];
+      if (pick !== D.newColonyKey) {
+        D.newColonyKey = pick;
+        D.draft = { ships: {}, crew: [] };
+        fleet = buildDraftFleet();
+      }
+    }
     if (!Array.isArray(D.draft.crew)) D.draft.crew = [];
     const colony = g.colonies[D.newColonyKey];
     if (colony && ORION.fleet.ensureColonyShipKinds) ORION.fleet.ensureColonyShipKinds(colony);
@@ -9986,6 +10055,25 @@ function openFleetDetail(fleetId, opts) {
         if (pl && pl.name) return pl.name;
       } catch (e) { /* fallback */ }
       return 'Corpo ' + bk;
+    }
+    /* Etichetta dell'origine: dice perché è stata proposta, senza promettere
+       più di quanto rankOriginColonies ha verificato. */
+    function originNote() {
+      if (D.originChosen) return 'scelta da te';
+      const r = D.originRank;
+      if (!r || r.key !== D.newColonyKey) return 'scelta da te';
+      const GATE_NOUN = { estrattore: 'un estrattore', coloniale: 'un Pioniere', fuoco: 'navi armate' };
+      const near = D.originDestAuto ? 'la più vicina alla capitale' : 'la più vicina';
+      const where = D.originDestAuto ? 'meta da scegliere'
+        : r.hops === Infinity ? 'meta irraggiungibile'
+        : (r.hops === 0 ? 'nello stesso sistema' : r.hops + (r.hops === 1 ? ' salto' : ' salti'));
+      const noun = D.originGate ? GATE_NOUN[D.originGate] : 'navi';
+      if (r.tier === 2) return near + ' con ' + noun + ' ed equipaggio · ' + where;
+      if (r.tier === 1) {
+        return (D.originGate ? 'nessuna colonia ha ' + noun + ' con equipaggio · ' : '') +
+          near + ' con navi ed equipaggio · ' + where;
+      }
+      return 'nessuna colonia ha navi con equipaggio · ' + near + ' · ' + where;
     }
     const curSysId = sysIdOf(D.newColonyKey);
     /* Sistemi distinti con colonia idonea, ordinati per vicinanza alla
@@ -10092,10 +10180,14 @@ function openFleetDetail(fleetId, opts) {
 
     /* Riepilogo: stato equipaggio (nShips/crewReq calcolati sopra). */
     const crewOk = crewSel >= crewReq;
+    /* Con 0 navi non c'è nulla da validare: stato neutro, niente "✓"
+       (docs/UX_PERCORSI.md §6.6). */
+    const crewCls = nShips > 0 ? (crewOk ? 'is-ok' : 'is-warn') : '';
+    const crewCritCls = nShips > 0 ? (crewOk ? 'is-ok' : 'is-crit') : '';
     const sumChips =
       '<span class="fdetail__sumchip">' + nShips + ' navi</span>' +
-      '<span class="fdetail__sumchip ' + (crewOk ? 'is-ok' : 'is-warn') + '" title="Equipaggio richiesto per gli ordini di movimento">' +
-        (crewOk ? '✓' : '⚠') + ' eq. ' + crewSel + '/' + crewReq + '</span>';
+      '<span class="fdetail__sumchip' + (crewCls ? ' ' + crewCls : '') + '" title="Equipaggio richiesto per gli ordini di movimento">' +
+        (nShips > 0 ? (crewOk ? '✓ ' : '⚠ ') : '') + 'eq. ' + crewSel + '/' + crewReq + '</span>';
 
     /* ===== Sezione DESTINAZIONE (primo passo, Stadio 2.3a) ===== */
     const destSysOpts = knownSys.map(function (s) {
@@ -10246,7 +10338,7 @@ function openFleetDetail(fleetId, opts) {
     const riepilogo = '<div class="fdetail__summary">' +
       '<span class="fsum__chip">' + uiIcon('pin', 'cyan') + ' ' + escapeHtml(sumSysName) + escapeHtml(sumBodyName) + '</span>' +
       '<span class="fsum__chip">' + uiIcon('send', 'cyan') + ' ' + escapeHtml(sumMisLab) + '</span>' +
-      '<span class="fsum__chip ' + (crewOk ? 'is-ok' : 'is-crit') + '">' + nShips + ' navi · eq ' + crewSel + '/' + crewReq + '</span>' +
+      '<span class="fsum__chip' + (crewCritCls ? ' ' + crewCritCls : '') + '">' + nShips + ' navi · eq ' + crewSel + '/' + crewReq + '</span>' +
       '<span class="fsum__chip">' + uiIcon('clock', 'amber') + ' ' + escapeHtml(sumEta) + '</span>' +
       '<span class="fsum__chip">' + uiIcon('resources', 'amber') + ' ' + sumVcap + ' Ι</span>' +
     '</div>';
@@ -10254,14 +10346,14 @@ function openFleetDetail(fleetId, opts) {
     const body =
       riepilogo +
       destSec +
-      '<div class="fdetail__sec">' + secHead('roster', 'amber', 'Origine', 'colonia più vicina') +
+      '<div class="fdetail__sec">' + secHead('roster', 'amber', 'Origine', escapeHtml(originNote())) +
         '<div class="fdetail__origin">' +
           '<select class="fdetail__select" data-bind="new-system" aria-label="Sistema di origine">' + sysOptsHtml + '</select>' +
           '<select class="fdetail__select" data-bind="new-colony" aria-label="Colonia di origine"' + (multiCol ? '' : ' disabled') + '>' + colOptsHtml + '</select>' +
         '</div></div>' +
       '<div class="fdetail__sec">' + secHead('fleet', 'cyan', 'Navi', 'clic per spostare') + shipRows + '</div>' +
       '<div class="fdetail__sec">' + secHead('forces', 'amber', 'Equipaggio',
-        '<span class="fcrew-count ' + (crewOk ? 'is-ok' : 'is-crit') + '">in flotta ' + crewSel + '/' + crewReq + '</span>') + crewBody + '</div>' +
+        '<span class="fcrew-count' + (crewCritCls ? ' ' + crewCritCls : '') + '">in flotta ' + crewSel + '/' + crewReq + '</span>') + crewBody + '</div>' +
       supSec +
       misSec +
       '<p class="fdetail__hint">' + uiIcon('info', 'soft') + ' Il nome si adatterà alla missione. <strong>Annulla</strong> non crea nulla.</p>';
@@ -10914,7 +11006,7 @@ function openFleetDetail(fleetId, opts) {
     const destSysSel = host.querySelector('[data-bind="dest-system"]');
     if (destSysSel) destSysSel.addEventListener('change', function () {
       if (!D.dest) D.dest = { sysId: null, bodyKey: null, anomKind: null, aiFleetId: null };
-      D.dest.sysId = Number(destSysSel.value); D.dest.bodyKey = null; D.dest.anomKind = null;
+      D.dest.sysId = Number(destSysSel.value); D.dest.bodyKey = null; D.dest.anomKind = null; D.destAuto = false;
       /* Cambiare sistema = tornare a un bersaglio-corpo: il contatto AI
          (globale, mobile) si deseleziona e i verbi si ri-derivano. */
       if (D.dest.aiFleetId) { D.dest.aiFleetId = null; D.mission = null; }
@@ -10926,6 +11018,7 @@ function openFleetDetail(fleetId, opts) {
       b.addEventListener('click', function () {
         if (!D.dest) D.dest = { sysId: null, bodyKey: null, anomKind: null, aiFleetId: null };
         if (applyTargetPick(D.dest, b.dataset.tgtPick)) D.mission = null;
+        D.destAuto = false;
         render();
       });
     });
@@ -10939,11 +11032,11 @@ function openFleetDetail(fleetId, opts) {
       const sid = Number(newSysSel.value);
       const elig = eligibleColonies();
       const first = elig.filter(function (k) { return Number(String(k).split(':')[0]) === sid; })[0];
-      if (first) { D.newColonyKey = first; D.draft = { ships: {}, crew: [] }; render(); }
+      if (first) { D.newColonyKey = first; D.originChosen = true; D.draft = { ships: {}, crew: [] }; render(); }
     });
     const newColSel = host.querySelector('[data-bind="new-colony"]');
     if (newColSel) newColSel.addEventListener('change', function () {
-      D.newColonyKey = newColSel.value; D.draft = { ships: {}, crew: [] }; render();
+      D.newColonyKey = newColSel.value; D.originChosen = true; D.draft = { ships: {}, crew: [] }; render();
     });
     host.querySelectorAll('[data-draft-ship-add]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -12570,6 +12663,20 @@ function openEmpireEditor() {
 }
 
 function colonyNameFromKey(key) { return ORION.chronicleText.colonyNameFromKey(ORION.game, key); }
+/* Nome della colonia in testo semplice (non escapato): per i punti che
+   passano poi il nome a escapeHtml. colonyNameFromKey restituisce HTML
+   (<strong>…</strong>) e, escapato, mostrava i tag (UX_PERCORSI §6.3). */
+function colonyTextFromKey(key) {
+  const g = ORION.game;
+  if (!g || !key) return '—';
+  const parts = String(key).split(':');
+  const sid = Number(parts[0]);
+  try {
+    const pl = ORION.planet.generate(g.galaxy, ORION.system.generate(g.galaxy, sid), parts[1]);
+    if (pl && pl.name) return pl.name;
+  } catch (e) { /* ripiego */ }
+  return 'Sistema ' + sid;
+}
 
 /* Nome del bersaglio di un assedio (colonia o stazione M16 Fase B #81). */
 function siegeTargetName(ev) { return ORION.chronicleText.siegeTargetName(ORION.game, ev); }

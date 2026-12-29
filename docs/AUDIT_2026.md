@@ -355,6 +355,8 @@ letter-spacing 15 (15) → 7 (1: `0`). Testi sotto 0.70rem nelle viste catturate
 seed fisso): 0,9–6,8% di pixel diversi a 1920×1080, 2,3–12,7% a 1024×768, quasi tutti spostamenti di 1-2 px del testo;
 immagini in `docs/fix-ui/s1-*`. Golden invariato.
 
+Fix UX piccoli (2026-12-22, PR su `claude/ux-fix-piccoli`): i difetti di `docs/UX_PERCORSI.md` §6 (Colonizza dalla vista sistema, origine del compositore via `ORION.fleet.rankOriginColonies` pura e testata, tag `<strong>` visibili, "Hangar di —", motivi visibili nella scheda civiltà, riepilogo neutro con 0 navi, dialog Colonizza con `role="dialog"` ed Esc). Clic misurati: a1 18 → 16, a2 12 → 10, b 8 → 6; solo UI, golden invariato.
+
 Colonna sonora (2026-12-17): lettore `js/music.js` (shuffle bag da seme in `localStorage['orion.music']`, dissolvenza
 incrociata Web Audio, avvio alla prima interazione, scarta brano + elenco copiabile, crediti in Preferenze) e catalogo
 `js/music-catalog.js`: 54 brani CC0/CC-BY da OpenGameArt, 3 h 23 min, AAC `.m4a`. Audio fuori dal repo: il deploy su `main`

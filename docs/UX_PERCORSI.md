@@ -186,26 +186,53 @@ La proposta tocca proprio quel blocco, quindi l'ordine conta: [Probabile]
 
 ## 6. Difetti trovati durante la misura (indipendenti dalla proposta, fix piccoli)
 
-1. **"Colonizza" dalla vista sistema non fa nulla** su un pianeta mai aperto. `tryColonize` esce in silenzio se
+> **Stato (2026-12-22, PR `claude/ux-fix-piccoli`):** 1–6 e 8 corretti, 7 lasciato com'è (non è un bug). Solo UI, golden
+> invariato. Clic misurati con `scripts/ux-percorsi.cjs` (stessi numeri a 1920×1080 e 1024×768): **a1 18 → 16, a2 12 → 10,
+> b 8 → 6** (schermate 6 → 5), gli altri invariati (d torna a 8 clic con la capitale come origine, vedi punto 2).
+
+1. ✅ **"Colonizza" dalla vista sistema non fa nulla** su un pianeta mai aperto. `tryColonize` esce in silenzio se
    `g.colonies[key]` non esiste, e la colonia-bozza si crea solo in `openPlanet`. Nessun toast. Misurato su Pleione
    (92:b2): dopo "Apri Pleione" → "Colonizza" il picker si apre. [Certo] (`main.js:2900`, `main.js:15203`)
-2. **Origine del compositore = prima colonia con Hangar**, nonostante l'etichetta "colonia più vicina" (§1.3).
+   **Corretto:** `tryColonize` crea la colonia-bozza come `openPlanet` (stesso record non colonizzato) e ogni uscita
+   anticipata ora ha un toast. Correggendolo è emerso un bug latente: `doColonize` → `updatePlanetUI` →
+   `renderPlanetBreadcrumb` leggeva `ORION.currentPlanet.bodyKey` anche a vista pianeta chiusa (errore JS dopo il
+   clic "Spedizione coloniale"); ora esce se la vista pianeta non è aperta. Percorso b: 8 → 6 clic.
+2. ✅ **Origine del compositore = prima colonia con Hangar**, nonostante l'etichetta "colonia più vicina" (§1.3).
    [Certo] (`main.js:9982` vs `main.js:10088`)
-3. **Tag HTML visibili nel picker di Colonizza:** "Spedizione coloniale da `<strong>Carminio</strong>`". Il nome
+   **Corretto:** nuova funzione pura `ORION.fleet.rankOriginColonies(game, keys, destSysId, {mission, gate})`
+   (`js/fleet.js`, 3 test in `tests/sim.test.mjs`): prima le colonie con a terra una nave che soddisfa il requisito della
+   missione (gate di `actionsFor`) e l'equipaggio per guidarla, poi quelle con navi guidabili, poi il resto; a parità,
+   salti BFS dalla meta, poi distanza. La proposta si ricalcola quando cambiano meta o missione, **finché il giocatore
+   non sceglie l'origine e il carrello è vuoto**: una scelta fatta non si sovrascrive. Se la meta è il ripiego
+   automatico (nessuna meta passata), la vicinanza si misura dalla capitale. L'etichetta dice il motivo vero
+   ("la più vicina con un estrattore ed equipaggio · 1 salto", "nessuna colonia ha navi armate con equipaggio · …",
+   "scelta da te"). Misurato: meta a Fomalhaut II → origine Triton (prima Carminio); a1 18 → 16, a2 12 → 10.
+3. ✅ **Tag HTML visibili nel picker di Colonizza:** "Spedizione coloniale da `<strong>Carminio</strong>`". Il nome
    arriva da `colonyNameFromKey`, che restituisce già HTML, e viene poi passato a `escapeHtml`. [Certo]
    (`main.js:3114`, `main.js:13506`; screenshot 04)
-4. **"Costruire Cargo leggero presso l'Hangar di —?":** la conferma del mercantile legge `colony.body.name`, che non
-   esiste. [Certo] (`main.js:4951`)
-5. **Scheda civiltà: bottoni diplomatici disabilitati senza motivo** (in attesa di risposta non hanno nemmeno il
+   **Corretto** con `colonyTextFromKey` (nome in testo semplice) nei 4 punti che facevano il doppio escape: picker
+   Colonizza (due righe) e i due elenchi della stazione (rifornitrice e candidate), che avevano lo stesso difetto.
+4. ✅ **"Costruire Cargo leggero presso l'Hangar di —?":** la conferma del mercantile legge `colony.body.name`, che non
+   esiste. [Certo] (`main.js:4951`) **Corretto:** ora "presso l'Hangar di Carminio" (nome del corpo dalla chiave).
+5. ✅ **Scheda civiltà: bottoni diplomatici disabilitati senza motivo** (in attesa di risposta non hanno nemmeno il
    `title`, mentre la variante "card" sì). Con intel sotto "parziale" il blocco azioni non compare affatto e nessun testo
    dice perché. [Certo] (`main.js:9131–9137`, confronto con `main.js:8395–8405`)
-6. **Riepilogo del compositore verde "✓ eq. 0/0" con 0 navi:** dice "tutto ok" quando non c'è ancora nulla.
-   [Certo] (screenshot 02)
+   **Corretto:** riga visibile sotto i bottoni ("Dispaccio inviato di recente: nuova proposta possibile tra ~N Ι. Le
+   azioni a effetto immediato restano disponibili.") + `title` su ogni bottone; con dossier sotto "parziale" la sezione
+   Diplomazia mostra "servono più informazioni (dossier parziale) — avvicina una flotta o usa l'Intel".
+   **Correzione al testo di §7:** il blocco *non* è un'attesa di risposta (la risposta arriva subito, il toast "ha
+   respinto la proposta" compare insieme): è l'intervallo fra due proposte (`PROPOSAL_COOLDOWN`). "Attendi la risposta"
+   sarebbe stato falso. La card della vista Diplomazia ha già il `title` e non è stata toccata.
+6. ✅ **Riepilogo del compositore verde "✓ eq. 0/0" con 0 navi:** dice "tutto ok" quando non c'è ancora nulla.
+   [Certo] (screenshot 02) **Corretto:** con 0 navi i tre indicatori (riepilogo in alto, conteggio Equipaggio, chip del
+   footer) sono neutri, senza ✓/⚠.
 7. **Dashboard Impero aperta di default sopra la mappa galassia:** al primo ingresso copre la mappa e va chiusa
    (preferenza persistita, quindi una volta sola). Non è un bug; lo segnalo perché nel percorso "dalla meta" è il primo
-   ostacolo. [Certo] (`main.js:468`)
-8. **Il dialog di Colonizza (`.attack-overlay`) non ha `role="dialog"`/`aria-modal`**, a differenza degli overlay
-   flotta. [Certo]
+   ostacolo. [Certo] (`main.js:468`) — non toccato.
+8. ✅ **Il dialog di Colonizza (`.attack-overlay`) non ha `role="dialog"`/`aria-modal`**, a differenza degli overlay
+   flotta. [Certo] **Corretto:** `role="dialog"`, `aria-modal`, `aria-label`, e chiusura con Esc (prima solo X e scrim).
+   Restano senza `role` gli altri quattro `.attack-overlay` (Eleva figura, Figura di colonia, Presidio, Attacco): stesso
+   fix, fuori dal perimetro di questa fetta.
 
 ---
 
